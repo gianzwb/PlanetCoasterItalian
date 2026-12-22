@@ -43,7 +43,9 @@ export interface SystemsMemory extends Record<string, unknown> {
   day: DayLog;
   /** Fotografia delle perdite a inizio giornata, per il bollettino. */
   lossBase: Record<NationId, number>;
-  lastEventDay: Record<NationId, number>;
+  lastEventDay: Record<NationId, number>; // tick
+  /** Provincia che sta cambiando mano per una rivolta (solo durante la chiamata). */
+  revolt?: ProvinceId;
   /** Forza militare campionata ogni ora: dato salvato, così il ricaricamento non altera le decisioni. */
   strength: Record<NationId, number>;
 }
@@ -60,11 +62,11 @@ export function memory(s: GameState): SystemsMemory {
 export const aiMemory = (s: GameState, n: NationId): Record<string, unknown> & { wantUnits?: UnitTypeId[] } => (s.ai[n] ??= {});
 
 /* ── Indici derivati: mai salvati, ricostruiti da zero in modo identico ── */
-interface Derived { owners: Record<NationId, ProvinceId[]> | null; armiesTick: number; armies: Record<NationId, ArmyId[]> }
+interface Derived { owners: Record<NationId, ProvinceId[]> | null; armiesTick: number; armies: Record<NationId, ArmyId[]>; warTick: number; foes: Record<NationId, NationId[]> }
 const derived = new WeakMap<GameState, Derived>();
 const of = (s: GameState): Derived => {
   let d = derived.get(s);
-  if (!d) derived.set(s, (d = { owners: null, armiesTick: -1, armies: {} }));
+  if (!d) derived.set(s, (d = { owners: null, armiesTick: -1, armies: {}, warTick: -1, foes: {} }));
   return d;
 };
 /** Province di una nazione, in ordine stabile. Più veloce di provincesOf quando serve a molte nazioni. */
@@ -86,6 +88,20 @@ export function armiesByNation(s: GameState, n: NationId): readonly ArmyId[] {
   }
   return d.armies[n] ?? [];
 }
+
+/** Come enemiesOf, ma con un indice per tick: qui la domanda si ripete migliaia di volte. */
+export function foesOf(s: GameState, n: NationId): readonly NationId[] {
+  const d = of(s);
+  if (d.warTick !== s.tick) {
+    d.warTick = s.tick; d.foes = {};
+    for (const k in s.relations) if (s.relations[k]!.war) {
+      const i = k.indexOf('|'), a = k.slice(0, i), b = k.slice(i + 1);
+      (d.foes[a] ??= []).push(b); (d.foes[b] ??= []).push(a);
+    }
+  }
+  return d.foes[n] ?? [];
+}
+export const invalidateWars = (s: GameState): void => { of(s).warTick = -1; };
 
 /* ── Utilità comuni ── */
 export const isHuman = (s: GameState, n: NationId): boolean => s.nations[n]?.human === true;

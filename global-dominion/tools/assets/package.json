@@ -1,0 +1,22 @@
+{
+  "name": "@gd/assets-tools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pipeline grafica: modelli 3D procedurali delle unità, atlante degli sprite, bandiere, font. Solo sviluppo.",
+  "scripts": {
+    "cards": "node render.mjs cards",
+    "sprites": "node render.mjs sprites",
+    "flags": "node flags.mjs",
+    "fonts": "node fonts.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/archivo": "^5.0.0",
+    "@fontsource/barlow": "^5.0.0",
+    "@fontsource/barlow-condensed": "^5.0.0",
+    "esbuild": "^0.28.0",
+    "flag-icons": "^7.0.0",
+    "svgo": "^4.0.0",
+    "three": "^0.180.0"
+  }
+}

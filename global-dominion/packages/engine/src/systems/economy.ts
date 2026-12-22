@@ -3,7 +3,7 @@ import {
   type BuildingId, type NationId, type ProvinceId, type ResourceBundle, type ResourceId, type Resources,
 } from '@gd/shared';
 import type { Ctx, EngineSystem } from '../core/context.ts';
-import { emptyResources, hasTreaty } from '../core/helpers.ts';
+import { emptyResources } from '../core/helpers.ts';
 import type { WorldIndex } from '../core/worldIndex.ts';
 import { clamp, memory, notify, ownedProvinces, resourceName } from './memory.ts';
 
@@ -73,11 +73,17 @@ export function provinceOutput(ctx: Ctx, id: ProvinceId): ResourceBundle {
 }
 
 /* ───────────── Bilancio nazionale ───────────── */
-export const tradeBonus = (ctx: Ctx, n: NationId): number => {
-  let partners = 0;
-  for (const m in ctx.state.nations) if (m !== n && ctx.state.nations[m]!.alive && hasTreaty(ctx.state, n, m, 'tradeAgreement')) partners++;
-  return partners ? 0.16 * (1 - Math.exp(-partners / 4)) * (1 + (ctx.state.nations[n]!.modifiers.tradeBonus ?? 0)) : 0;
-};
+/** Partner commerciali in pace, per nazione. */
+function tradePartners(ctx: Ctx): Record<NationId, number> {
+  const s = ctx.state, out: Record<NationId, number> = {};
+  for (const k in s.relations) if (s.relations[k]!.treaties.includes('tradeAgreement')) {
+    const i = k.indexOf('|'), a = k.slice(0, i), b = k.slice(i + 1);
+    if (s.nations[a]?.alive && s.nations[b]?.alive) { out[a] = (out[a] ?? 0) + 1; out[b] = (out[b] ?? 0) + 1; }
+  }
+  return out;
+}
+/** Maggiorazione delle entrate dovuta agli accordi commerciali, con rendimenti decrescenti (tetto 16% prima della ricerca). */
+export const tradeBonus = (partners: number, techBonus = 0): number => 0.16 * (1 - Math.exp(-partners / 4)) * (1 + techBonus);
 const add = (t: Resources, b: ResourceBundle, k = 1) => { for (const r in b) t[r as ResourceId] += (b[r as ResourceId] ?? 0) * k; };
 /** Mantenimento giornaliero degli edifici di una provincia. */
 export function buildingUpkeep(ctx: Ctx, id: ProvinceId): number {
@@ -134,9 +140,10 @@ export function refreshBudgets(ctx: Ctx, only?: NationId): void {
     if (wanted(d.a)) { add(s.nations[d.a]!.expenses, d.terms.give); add(s.nations[d.a]!.income, d.terms.get); }
     if (wanted(d.b)) { add(s.nations[d.b]!.expenses, d.terms.get); add(s.nations[d.b]!.income, d.terms.give); }
   }
+  const partners = tradePartners(ctx);
   for (const n in s.nations) if (wanted(n)) {
     const nat = s.nations[n]!;
-    nat.income.money *= 1 + tradeBonus(ctx, n);
+    nat.income.money *= 1 + tradeBonus(partners[n] ?? 0, nat.modifiers.tradeBonus);
     for (const r of RESOURCE_IDS) { nat.income[r] = Math.round(nat.income[r]); nat.expenses[r] = Math.round(nat.expenses[r]); }
   }
 }

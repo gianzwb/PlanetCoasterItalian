@@ -2,8 +2,8 @@ import type { NationId } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 
 /* Nomi delle nazioni in italiano corretto: articolo, preposizioni articolate e accordo del verbo. */
-const NO_ARTICLE = /^(San |Santa |Saint |Sant['’]|São |Trinidad|Antigua|Cuba|Israele|Haiti|Malta|Cipro|Monaco|Andorra|Singapore|Taiwan|Panama|Panamá|Gibuti|Capo Verde|Samoa|Tonga|Tuvalu|Vanuatu|Nauru|Kiribati|Palau|Timor|Hong Kong|Macao|El Salvador|Barbados|Dominica$|Grenada|Mauritius|Aruba|Curaçao|Porto Rico|Guam|Città del Vaticano)/;
-const MASC_A = /^(Canada|Kenya|Nicaragua|Botswana|Ruanda|Uganda|Venezuela|Guatemala|Sri Lanka|Ghana|Sudafrica|Burkina|Guyana|Myanmar|Bangladesh)/;
+const NO_ARTICLE = /^(San |Santa |Saint |Sant['’]|São |Trinidad|Antigua|Cuba|Israele|Haiti|Malta|Cipro|Monaco|Andorra|Singapore|Taiwan|Panama|Panamá|Gibuti|Capo Verde|Samoa|Tonga|Tuvalu|Vanuatu|Nauru|Kiribati|Palau|Timor|Hong Kong|Macao|El Salvador|Barbados|Dominica$|Grenada|Mauritius|Aruba|Curaçao|Porto Rico|Guam)/;
+const MASC_A = /^(Canada|Kenya|Nicaragua|Botswana|Ruanda|Uganda|Venezuela|Guatemala|Sri Lanka|Ghana|Sudafrica|Burkina|Guyana|Myanmar|Bangladesh|Zambia|Lesotho)/;
 const FEM = /^(Costa d['’]Avorio|Costa Rica|Corea|Repubblica|Città|Terra|Nuova|Papua|Guinea|Polinesia|Bosnia|Macedonia|Sierra|Groenlandia|Arabia|Cina|Danimarca)/;
 const PLUR_M = /^(Stati |Paesi |Emirati |Territori )/;
 const PLUR_F = /^(Filippine|Maldive|Seychelles|Bahamas|Figi|Isole |Comore|Mauritius|Antille)/;
@@ -40,6 +40,7 @@ export class Names {
   bare(n: NationId): string { return this.ctx.world.nations.get(n)?.name ?? n; }
   the(n: NationId): string { return withArticle(this.bare(n)); }
   The(n: NationId): string { return capital(this.the(n)); }
+  A(n: NationId): string { return capital(this.a(n)); }
   di(n: NationId): string { return withArticle(this.bare(n), 'di'); }
   a(n: NationId): string { return withArticle(this.bare(n), 'a'); }
   da(n: NationId): string { return withArticle(this.bare(n), 'da'); }

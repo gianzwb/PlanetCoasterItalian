@@ -40,7 +40,7 @@ export function buildStyle(tileSize: number): StyleSpecification {
     { id: 'tint', type: 'fill', source: 'prov', paint: {
       'fill-color': ['to-color', fs('c', '#888888')] as unknown as E, 'fill-antialias': false,
       'fill-opacity': ['interpolate', ['linear'], ['zoom'], 1.5, .46, 3.5, .36, 5, .27, 6.5, .18, 8, .12] as unknown as E } },
-    { id: 'occupied', type: 'fill', source: 'prov', minzoom: 3, paint: { 'fill-pattern': 'p-hatch', 'fill-antialias': false, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 3, ['*', .22, fs('occ', 0)], 6, ['*', .34, fs('occ', 0)]] as unknown as E } },
+    { id: 'occupied', type: 'fill', source: 'prov', minzoom: 3, paint: { 'fill-pattern': 'p-hatch', 'fill-antialias': false, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 3, ['*', .4, fs('occ', 0)], 6, ['*', .6, fs('occ', 0)]] as unknown as E } },
     { id: 'hover', type: 'fill', source: 'prov', paint: { 'fill-color': '#fff6df', 'fill-opacity': ['*', .10, fs('h', 0)] as unknown as E } },
 
     // ── acque interne ──
@@ -124,7 +124,7 @@ export function buildStyle(tileSize: number): StyleSpecification {
     version: 8,
     glyphs: `${WORLD_BASE}fonts/{fontstack}/{range}.pbf`,
     sources: {
-      base: { type: 'raster', tiles: [`${WORLD_BASE}tiles/{z}/{x}/{y}.webp`], tileSize, minzoom: 0, maxzoom: 5, attribution: 'Rilievo: Terrain Tiles (Mapzen, NASA SRTM, USGS, ETOPO1, GMTED2010, EU-DEM) · Dati: Natural Earth' },
+      base: { type: 'raster', tiles: [`${TILE_PROTOCOL}://{z}/{x}/{y}`], tileSize, minzoom: 0, maxzoom: 5, attribution: 'Rilievo: Terrain Tiles (Mapzen, NASA SRTM, USGS, ETOPO1, GMTED2010, EU-DEM) · Dati: Natural Earth' },
       detail: { type: 'raster', tiles: [`${TILE_PROTOCOL}://{z}/{x}/{y}`], tileSize, minzoom: 6, maxzoom: 6 },
       close: { type: 'raster', tiles: [`${CLOSE_PROTOCOL}://{z}/{x}/{y}/${tileSize === 256 ? 1 : 0}`], tileSize, minzoom: tileSize === 256 ? 8 : 7, maxzoom: tileSize === 256 ? 11 : 10 },
       prov: geo(EMPTY, { maxzoom: 12 }), borders: geo(EMPTY, { maxzoom: 12, tolerance: .25 }), hl: geo(EMPTY), sel: geo(EMPTY), nav: geo(EMPTY), cities: geo(EMPTY), provlab: geo(EMPTY), ports: geo(EMPTY), buildings: geo(EMPTY),

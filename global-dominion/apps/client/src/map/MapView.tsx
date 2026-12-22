@@ -22,7 +22,7 @@ const json = async <T,>(name: string): Promise<T> => {
   return r.json() as Promise<T>;
 };
 
-/** Tessere di dettaglio: esistono solo dove servono; altrove si restituisce un pixel trasparente e resta visibile il livello base. */
+/** Tessere dipinte. Il livello 6 esiste solo dove serve; altrove si restituisce un pixel trasparente e resta visibile il livello base. */
 let detailIndex: Promise<Set<string>> | null = null;
 const blank = () => createImageBitmap(new ImageData(1, 1));
 const loadIndex = () => json<{ tiles: string[] }>('tiles/index.json').then((t) => new Set(t.tiles));
@@ -34,7 +34,7 @@ function registerTiles(): void {
   addProtocol(TILE_PROTOCOL, async (req, abort) => {
     detailIndex ??= loadIndex();
     const [z, x, y] = req.url.slice(TILE_PROTOCOL.length + 3).split('/');
-    if (!(await detailIndex).has(`${x}/${y}`)) return { data: await blank() };
+    if (Number(z) > 5 && !(await detailIndex).has(`${x}/${y}`)) return { data: await blank() };
     const r = await fetch(`${WORLD_BASE}tiles/${z}/${x}/${y}.webp`, { signal: abort.signal });
     return { data: r.ok ? await r.arrayBuffer() : await blank() };
   });
@@ -43,11 +43,22 @@ function registerTiles(): void {
 /** Il dettaglio ravvicinato nasce in un worker dedicato, così lo scorrimento resta fluido. */
 let closeWorker: Worker | null = null, closeSeq = 0;
 const closeJobs = new Map<number, (b: ImageBitmap | null) => void>();
+/** Le tessere sorgente si leggono qui e non nel worker: la build impacchettata le serve sostituendo window.fetch. */
+const sources = new Map<string, Promise<Blob>>();
+function sourceTile(key: string): Promise<Blob> {
+  let s = sources.get(key);
+  if (s) sources.delete(key);
+  else { s = fetch(`${WORLD_BASE}tiles/${key}.webp`).then((r) => { if (!r.ok) throw new Error(`Tessera ${key}: ${r.status}`); return r.blob(); }); s.catch(() => sources.delete(key)); }
+  sources.set(key, s);
+  if (sources.size > 32) sources.delete(sources.keys().next().value!);
+  return s;
+}
 function registerClose(): void {
   addProtocol(CLOSE_PROTOCOL, async (req, abort) => {
     detailIndex ??= loadIndex();
     const [z, x, y, dense] = req.url.slice(CLOSE_PROTOCOL.length + 3).split('/').map(Number) as [number, number, number, number];
-    const has = (await detailIndex).has(`${x >> (z - 6)}/${y >> (z - 6)}`);
+    const src = (await detailIndex).has(`${x >> (z - 6)}/${y >> (z - 6)}`) ? 6 : 5, key = `${src}/${x >> (z - src)}/${y >> (z - src)}`;
+    const blob = await sourceTile(key);
     if (abort.signal.aborted) throw new DOMException('Annullato', 'AbortError');
     if (!closeWorker) {
       closeWorker = new Worker(new URL('./close.worker.ts', import.meta.url), { type: 'module' });
@@ -55,7 +66,7 @@ function registerClose(): void {
     }
     const id = ++closeSeq, w = closeWorker;
     const image = await new Promise<ImageBitmap | null>((ok, no) => {
-      closeJobs.set(id, ok); w.postMessage({ id, z, x, y, dense, src: has ? 6 : 5, base: WORLD_BASE });
+      closeJobs.set(id, ok); w.postMessage({ id, z, x, y, dense, src, key, blob, base: WORLD_BASE });
       abort.signal.addEventListener('abort', () => { w.postMessage({ cancel: id }); closeJobs.delete(id); no(new DOMException('Annullato', 'AbortError')); });
     });
     return { data: image ?? await blank() };
@@ -188,13 +199,33 @@ class MapController {
     this.paint(useGame.getState()); this.paintSelection(useGame.getState()); this.paintHighlight();
   }
 
+  /** Passa alle geometrie fini a piccoli passi e solo a mappa ferma, per non interrompere lo scorrimento. */
+  private async refine(t: Topology): Promise<void> {
+    const m = this.map;
+    const rest = () => new Promise<boolean>((ok) => {
+      const go = (): void => { if (this.dead) ok(false); else if (m.isMoving()) setTimeout(go, 120); else setTimeout(() => ok(!this.dead), 30); };
+      go();
+    });
+    if (!(await rest())) return;
+    const g = decode(t, 100000);
+    if (!(await rest())) return;
+    const locate = new ProvinceLocator(g);
+    this.src('prov').setData(g.provinceFC);
+    if (!(await rest())) return;
+    this.src('borders').setData(g.borderFC);
+    this.geom = g; this.locate = locate; this.arcState = [];
+    this.paint(useGame.getState());
+    if (!(await rest())) return;
+    this.paintSelection(useGame.getState()); this.paintHighlight();
+  }
+
   /** Carica i dati di dettaglio quando la scala li richiede. */
   private lazy(): void {
     const z = this.map.getZoom();
     for (const l of LAZY) if (z >= l.zoom && !this.loaded.has(l.source)) { this.loaded.add(l.source); void this.fill(l.source, l.file, l.smooth); }
     if (z >= 5.2 && !this.hiPending) {
       this.hiPending = true;
-      void json<Topology>('geo/topology-hi.json').then((t) => { if (!this.dead) this.useGeometry(decode(t, 100000)); }).catch((e: unknown) => { this.hiPending = false; console.error('[mappa]', e); });
+      void json<Topology>('geo/topology-hi.json').then((t) => { return this.refine(t); }).catch((e: unknown) => { this.hiPending = false; console.error('[mappa]', e); });
     }
   }
 

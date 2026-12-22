@@ -5,7 +5,7 @@
  */
 import { canopy, dunes, fields, rng, type Draw } from './patterns.ts';
 
-interface Job { id: number; z: number; x: number; y: number; dense: number; src: 5 | 6; base: string }
+interface Job { id: number; z: number; x: number; y: number; dense: number; src: 5 | 6; key: string; blob: Blob; base: string }
 const N = 512, M = N - 1;
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -46,10 +46,10 @@ const patterns = () => P ??= {
 /* ── risorse ── */
 const tiles = new Map<string, Promise<ImageBitmap>>();
 const image = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return createImageBitmap(await r.blob()); };
-function tile(url: string): Promise<ImageBitmap> {
-  let t = tiles.get(url);
-  if (t) tiles.delete(url); else { t = image(url); t.catch(() => tiles.delete(url)); }
-  tiles.set(url, t);
+function tile(key: string, blob: Blob): Promise<ImageBitmap> {
+  let t = tiles.get(key);
+  if (t) tiles.delete(key); else { t = createImageBitmap(blob); t.catch(() => tiles.delete(key)); }
+  tiles.set(key, t);
   if (tiles.size > 24) { const [k, old] = tiles.entries().next().value!; tiles.delete(k); void old.then((b) => b.close(), () => {}); }
   return t;
 }
@@ -61,7 +61,7 @@ const canvas = new OffscreenCanvas(N, N), ctx = canvas.getContext('2d', { willRe
 const G = 17;
 
 async function render(j: Job): Promise<ImageBitmap> {
-  const [cov, src] = await Promise.all([coverMap(j.base), tile(`${j.base}tiles/${j.src}/${j.x >> (j.z - j.src)}/${j.y >> (j.z - j.src)}.webp`)]);
+  const [cov, src] = await Promise.all([coverMap(j.base), tile(j.key, j.blob)]);
   const p = patterns(), n = 2 ** (j.z - j.src), size = N * n;
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(src, -(j.x % n) * N, -(j.y % n) * N, size, size);

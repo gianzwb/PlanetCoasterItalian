@@ -45,7 +45,7 @@ export function corvette(k) {
   block(k, -12, 16, 11, 4.7, 8.4, { f: 2.4, cham: 1.2, side: 1 }); block(k, 0, 13, 8.6, 8.4, 11.6, { f: 1.8, cham: 1, side: 0.7, glass: 9.7 });
   k.prism('shipUp', k.sym([[0.5, 2.2], [6.5, 2.2]]), k.sym([[2.6, 0.8], [5, 0.8]]), 11.6, 19); k.box('dark', 5.4, 14.6, 0, 0.3, 1.4, 1.8, { rot: [0, 0, 16] }); k.sphere('whiteP', [3.8, 19.7, 0], 1.0); k.box('shipUp', 3.8, 16.6, 0, 0.3, 0.3, 6.4); k.tube('dark', [3.8, 20, 0], [3.8, 23.5, 0], 0.09, 0.04, { seg: 5 });
   funnel(k, -7.5, 8.4, 5.4, 5, 3.4); canisters(k, -14.8, 4.7, 3, 4.6); ciws(k, -11, 8.4, 3.6, 180); boat(k, -3.5, 9.6, 4.8); boat(k, -3.5, 9.6, -4.8); helipad(k, -29, 4.7, 21, 11.6); block(k, -18.8, -12, 9.5, 4.7, 8, { side: 0.5 });
-  return SEA({ el: 14 }, { scale: [0.92, 1.25, 1.75], zoom: 1.02 });
+  return SEA({ el: 14 }, { scale: [0.92, 1.2, 1.5], zoom: 0.84 });
 }
 export function frigate(k) {
   const st = lines(125, 15.5, 5.6, 8.8); k.hull('ship', 'deck', st, { boot: BOOT }); k.wake(st, { spread: 2.8 }); rails(k, st);
@@ -54,7 +54,7 @@ export function frigate(k) {
   mast(k, 16.5, 16.2, 13); radome(k, 21, 16.4, 0, 1.0); radome(k, 12.6, 10.6, 4.4, 0.9); radome(k, 12.6, 10.6, -4.4, 0.9);
   canisters(k, 1.6, 6, 4, 5); funnel(k, -8.5, 8.4, 7, 7.5, 6, 1.4); block(k, -16, -2.5, 11.5, 5.8, 8.6); boat(k, -5, 9.8, 5.4); boat(k, -5, 9.8, -5.4);
   block(k, -34, -17, 13.4, 5.8, 11.4, { f: 0.8, side: 0.7 }); k.box('dark', -34.0, 8.2, 0, 0.3, 4.6, 8.4, { rot: [0, 0, -5] }); for (let i = 0; i < 6; i++) k.box('shipUp', -34.1, 6.4 + i * 0.75, 0, 0.3, 0.14, 8.2, { r: 0, rot: [0, 0, -5] }); ciws(k, -23, 11.4, 0, 180); mast(k, -18.5, 11.2, 8, { dish: false, s: 0.75 }); helipad(k, -48, 5.7, 26, 14);
-  return SEA({}, { scale: [0.9, 1.3, 2.0], zoom: 1.02 });
+  return SEA({}, { scale: [0.9, 1.2, 1.6], zoom: 0.93 });
 }
 export function destroyer(k) {
   const st = lines(155, 20, 6.4, 10.4, { flare: 1.08 }); k.hull('ship', 'deck', st, { boot: BOOT }); k.wake(st, { spread: 3.3 }); rails(k, st);
@@ -66,7 +66,7 @@ export function destroyer(k) {
   funnel(k, 3, 11.0, 9, 9.5, 8.4, 1.8); block(k, -5, 9, 15, 6.6, 11); boat(k, 4.4, 9.4, 8.6); boat(k, 4.4, 9.4, -8.6); canisters(k, -9.6, 6.6, 4, 5.6); funnel(k, -20, 11, 9, 9.5, 7.6, 1.8); block(k, -28, -13, 15.4, 6.6, 11.2);
   for (const x of [-9.5, -28.5]) k.at([x, 11.4, 0], [0, 0, -12], () => { k.cyl('shipUp', 0, 0.4, 0, 0.7, 0.6, 1.6); k.lathe('whiteP', 0, 2.1, 0, [[0.4, 0.05], [0.15, 0.9], [-0.2, 1.3]], 'x', 22); });
   block(k, -46, -29, 16.4, 6.6, 12.2, { f: 0.8, side: 0.8 }); vls(k, -35, 12.2, 5, 8); for (const s of [1, -1]) k.box('dark', -46.1, 9.0, s * 3.6, 0.3, 4.8, 5.4, { rot: [0, 0, -5] }); ciws(k, -43.5, 12.2, 0, 180); helipad(k, -61, 6.5, 28, 17);
-  return SEA({ el: 13 }, { scale: [0.88, 1.35, 2.1], zoom: 1.02 });
+  return SEA({ el: 13 }, { scale: [0.88, 1.2, 1.62], zoom: 1.01 });
 }
 export function cruiser(k) {
   const st = lines(182, 21, 7.4, 12, { flare: 1.12, rake: 0.09 }); k.hull('ship', 'deck', st, { boot: BOOT }); k.wake(st, { spread: 3.6 }); rails(k, st);
@@ -79,7 +79,7 @@ export function cruiser(k) {
   funnel(k, 8, 13.6, 10, 9, 9.5, 1.4); block(k, -1, 13, 16, 7.6, 13.8); funnel(k, -10, 13.6, 10, 9, 8.5, 1.4); block(k, -18, -3, 16, 7.6, 13.8); boat(k, 4, 11, 9.4); boat(k, 4, 11, -9.4); boat(k, -12, 11, 9.4); boat(k, -12, 11, -9.4);
   block(k, -44, -20, 17.6, 7.6, 14.4, { f: 1, side: 0.7 }); mast(k, -24, 14.2, 15, { s: 1.05 }); block(k, -34, -26, 12, 14.4, 18); k.box('radome', -34.0, 16.2, 2, 0.24, 3, 3, { r: 0.6 }); ciws(k, -38, 14.4, 4.4, 180); ciws(k, -38, 14.4, -4.4, 180);
   k.box('dark', -44.1, 10.6, 0, 0.3, 5.4, 9); helipad(k, -57, 7.5, 24, 18); vls(k, -72, 7.4, 5, 8); k.at([-83, 7.4, 0], [0, 180, 0], () => gun127(k, 0, 0, 0.9));
-  return SEA({ el: 13 }, { scale: [0.86, 1.3, 2.3], zoom: 1.02 });
+  return SEA({ el: 13 }, { scale: [0.86, 1.2, 1.75], zoom: 1.07 });
 }
 function sub(k, { L, r, sail, sailL, tail = true, hump = 0 }) {
   const h = L / 2, y = -r * 0.42;

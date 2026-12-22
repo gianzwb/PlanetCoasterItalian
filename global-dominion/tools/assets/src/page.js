@@ -130,7 +130,7 @@ export function sprite(id, N = 48) {
     const t = ux.clone().multiplyScalar(cy[i][0]).addScaledVector(uy, cy[i][1]); if (opt.air) t.addScaledVector(uy, -half * 0.06).addScaledVector(ux, half * 0.05);
     cam.left = -half; cam.right = half; cam.top = half; cam.bottom = -half; cam.near = 0.1; cam.far = r0 * 10; cam.position.copy(t).add(new THREE.Vector3(0, Math.sin(el), Math.cos(el)).multiplyScalar(r0 * 4)); cam.lookAt(t); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     foam.uniforms.uS.value = (opt.foamScale ?? 1) * 0.6;
-    const cv = trace({ group, camera: cam, w: CELL, h: CELL, N, sun: new THREE.Vector3(-0.72, 1.05, -0.02), sunI: 3.0, skyI: 1.5, envI: 0.5, ground: opt.air ? -half * 0.34 : 0, shadowSun: opt.air ? 0.42 : 0.5, shadowSky: opt.air ? 0.1 : 0.42, exposure: 0.98 * (s.exp ?? 1), sat: 1.0 });
+    const cv = trace({ group, camera: cam, w: CELL, h: CELL, N, sun: new THREE.Vector3(-0.72, 1.05, -0.02), sunI: 3.0, skyI: 1.5, envI: 0.5, ground: opt.air ? -half * 0.34 : 0, shadowSun: opt.air ? 0.42 : 0.5, shadowSky: opt.air ? 0.1 : 0.42, exposure: (opt.air || opt.foamScale ? 0.98 : 0.8) * (s.exp ?? 1), sat: opt.air || opt.foamScale ? 1.0 : 1.12 });
     out.push(outline(cv));
   });
   group.scale.set(1, 1, 1); group.position.set(0, 0, 0);

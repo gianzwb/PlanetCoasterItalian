@@ -82,7 +82,7 @@ export function TopBar() {
     <div className="pointer-events-none relative z-20 flex-none" style={{ paddingLeft: 'var(--sal)', paddingRight: 'var(--sar)', paddingTop: 'var(--sat)' }}>
       <div className="bar absolute inset-0 border-b border-line shadow-[0_1px_0_rgb(0_0_0/0.6),0_6px_18px_rgb(0_0_0/0.35)]" aria-hidden />
       {layout === 'desktop' ? (
-        <div className="pointer-events-auto relative flex h-13 items-stretch">{flag(34, roomy)}{resources(false)}<div className="flex items-center"><Clock /></div><Victory /><Speed /></div>
+        <div className="pointer-events-auto relative flex h-13 items-stretch">{flag(34, roomy)}{resources(false)}<div className="flex items-center"><Clock /></div><Victory small={!roomy} /><Speed small={!roomy} /></div>
       ) : layout === 'side' ? (
         <div className="pointer-events-auto relative flex h-11 items-stretch">{flag(28, false)}{resources(true)}<div className="flex items-center border-l border-line/70 px-2.5"><Clock compact /></div><Victory small /><Speed small /></div>
       ) : (

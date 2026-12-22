@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.cache/
+*.log
+*.sqlite
+*.sqlite-*
+e2e/out/
+.env

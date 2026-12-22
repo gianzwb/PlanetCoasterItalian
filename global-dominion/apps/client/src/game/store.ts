@@ -1,0 +1,169 @@
+import { create } from 'zustand';
+import type {
+  ArmyId, ArmyView, Battle, Coalition, Command, CommandResult, DiploMessage, GameEvent, GameOutcome, GameSettings, GameSpeed, HostMessage, LngLat, MarketState,
+  NationId, NationPublic, NationState, NationStatic, NewGameOptions, NewsIssue, Proposal, ProvinceId, ProvinceStatic, ProvinceView, Query, QueryResults, QueryType, Relation, SaveGame, TradeDeal, ViewUpdate, WorldData,
+} from '@gd/shared';
+import { createLocalHost, type GameHost } from './host.ts';
+
+export type Phase = 'loading' | 'menu' | 'playing';
+/** Modalità del prossimo tocco sulla mappa. */
+export type MapMode = 'select' | 'move' | 'attack' | 'patrol';
+export type PanelId =
+  | 'diplomacy' | 'market' | 'cities' | 'research' | 'more' | 'army' | 'units' | 'province' | 'nation' | 'news' | 'coalition' | 'saves' | 'settings' | 'events' | 'ranking' | 'help';
+export interface Toast { id: number; severity: GameEvent['severity']; title: string; body?: string; pos?: LngLat }
+export interface PathPreview { points: LngLat[]; km: number; hours: number; arrivalTick: number; ok: boolean; error?: string; willDeclareWarOn?: NationId; attack: boolean }
+
+export interface GameStore {
+  phase: Phase;
+  error: string | null;
+  world: WorldData | null;
+  nationById: Record<NationId, NationStatic>;
+  provinceById: Record<ProvinceId, ProvinceStatic>;
+
+  /* stato di gioco (vista del giocatore) */
+  tick: number;
+  startDate: number;
+  speed: GameSpeed;
+  settings: GameSettings | null;
+  playerNationId: NationId | null;
+  me: NationState | null;
+  provinces: Record<ProvinceId, ProvinceView>;
+  armies: Record<ArmyId, ArmyView>;
+  battles: Battle[];
+  vision: [number, number, number][];
+  nations: Record<NationId, NationPublic>;
+  market: MarketState | null;
+  relations: Record<string, Relation>;
+  coalitions: Record<string, Coalition>;
+  proposals: Proposal[];
+  tradeDeals: TradeDeal[];
+  messages: DiploMessage[];
+  news: NewsIssue[];
+  events: GameEvent[]; // più recenti in coda, max 200
+  outcome: GameOutcome | null;
+  /** performance.now() alla ricezione dell'ultimo aggiornamento, per interpolare il moto. */
+  viewAt: number;
+
+  /* interfaccia */
+  selectedProvinceId: ProvinceId | null;
+  selectedArmyIds: ArmyId[];
+  mapMode: MapMode;
+  panel: PanelId | null;
+  /** Argomento del pannello, es. nazione per 'nation'. */
+  panelArg: string | null;
+  preview: PathPreview | null;
+  toasts: Toast[];
+
+  boot(): Promise<void>;
+  newGame(o: NewGameOptions): void;
+  loadGame(s: SaveGame): void;
+  /** Serializza la partita corrente; il salvataggio su disco è in game/saves.ts. */
+  requestSave(name: string, auto?: boolean): Promise<SaveGame>;
+  exitToMenu(): void;
+  setSpeed(s: GameSpeed): void;
+  /** Invia un comando; in caso d'errore mostra un toast. */
+  command(c: Command): Promise<CommandResult>;
+  query<T extends QueryType>(q: Extract<Query, { type: T }>): Promise<QueryResults[T]>;
+  selectProvince(id: ProvinceId | null): void;
+  selectArmies(ids: ArmyId[], additive?: boolean): void;
+  clearSelection(): void;
+  setMapMode(m: MapMode): void;
+  openPanel(p: PanelId | null, arg?: string | null): void;
+  setPreview(p: PathPreview | null): void;
+  toast(t: Omit<Toast, 'id'>): void;
+  dismissToast(id: number): void;
+}
+
+type EventListener = (events: GameEvent[]) => void;
+const eventListeners = new Set<EventListener>();
+/** Nuovi eventi di gioco (audio, notifiche). Restituisce la funzione di disiscrizione. */
+export const onGameEvents = (cb: EventListener): (() => void) => { eventListeners.add(cb); return () => eventListeners.delete(cb); };
+
+export const WORLD_URL = new URL('world/world.json', document.baseURI).href;
+const emptyGame = {
+  tick: 0, startDate: 0, speed: 0 as GameSpeed, settings: null, playerNationId: null, me: null, provinces: {}, armies: {}, battles: [], vision: [], nations: {}, market: null,
+  relations: {}, coalitions: {}, proposals: [], tradeDeals: [], messages: [], news: [], events: [], outcome: null, viewAt: 0,
+  selectedProvinceId: null, selectedArmyIds: [], mapMode: 'select' as MapMode, panel: null, panelArg: null, preview: null, toasts: [],
+};
+let host: GameHost | null = null;
+let seq = 1;
+const waiting = new Map<number, (v: never) => void>();
+const ask = <R,>(send: (id: number) => void): Promise<R> => new Promise<R>((resolve) => { const id = seq++; waiting.set(id, resolve as never); send(id); });
+const byId = <T extends { id: string }>(a: readonly T[]): Record<string, T> => Object.fromEntries(a.map((x) => [x.id, x]));
+
+export const useGame = create<GameStore>()((set, get) => {
+  const applyView = (v: ViewUpdate, speed: GameSpeed) => {
+    const s = get();
+    const armies = byId(v.armies);
+    const patch: Partial<GameStore> = {
+      tick: v.tick, startDate: v.startDate, settings: v.settings, playerNationId: v.playerNationId, armies, battles: v.battles, outcome: v.outcome, speed, viewAt: performance.now(),
+    };
+    if (v.provinces) patch.provinces = v.full ? byId(v.provinces) : { ...s.provinces, ...byId(v.provinces) };
+    if (v.vision) patch.vision = v.vision;
+    if (v.me) patch.me = v.me;
+    if (v.nations) patch.nations = byId(v.nations);
+    if (v.market) patch.market = v.market;
+    if (v.relations) patch.relations = v.relations;
+    if (v.coalitions) patch.coalitions = v.coalitions;
+    if (v.proposals) patch.proposals = v.proposals;
+    if (v.tradeDeals) patch.tradeDeals = v.tradeDeals;
+    if (v.messages) patch.messages = v.messages;
+    if (v.news) patch.news = v.news;
+    if (v.events.length || v.full) patch.events = [...(v.full ? [] : s.events), ...v.events].slice(-200);
+    if (s.selectedArmyIds.some((id) => !armies[id])) patch.selectedArmyIds = s.selectedArmyIds.filter((id) => armies[id]);
+    if (s.phase !== 'playing') patch.phase = 'playing';
+    set(patch);
+    if (v.events.length && !v.full) for (const l of eventListeners) l(v.events);
+  };
+  const onMessage = (m: HostMessage) => {
+    switch (m.t) {
+      case 'view': applyView(m.view, m.speed); break;
+      case 'commandResult': case 'queryResult': waiting.get(m.id)?.(m.result as never); waiting.delete(m.id); break;
+      case 'saved': waiting.get(m.id)?.(m.save as never); waiting.delete(m.id); break;
+      case 'error': console.error('[motore]', m.message); set({ error: m.message }); get().toast({ severity: 'danger', title: 'Errore', body: m.message }); break;
+      case 'ready': break;
+    }
+  };
+  const send = (m: Parameters<GameHost['send']>[0]) => { if (!host) throw new Error('Motore non avviato'); host.send(m); };
+  return {
+    phase: 'loading', error: null, world: null, nationById: {}, provinceById: {}, ...emptyGame,
+    async boot() {
+      if (get().world) return;
+      try {
+        const res = await fetch(WORLD_URL);
+        if (!res.ok) throw new Error(`Mappa non disponibile (${res.status})`);
+        const world = (await res.json()) as WorldData;
+        host?.close();
+        host = createLocalHost(WORLD_URL);
+        host.onMessage(onMessage);
+        set({ world, nationById: byId(world.nations), provinceById: byId(world.provinces), phase: 'menu', error: null });
+      } catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); }
+    },
+    newGame: (options) => { set({ ...emptyGame }); send({ t: 'new', options }); },
+    loadGame: (save) => { set({ ...emptyGame }); send({ t: 'load', save }); },
+    requestSave: (name, auto = false) => ask((id) => send({ t: 'save', id, name, auto })),
+    exitToMenu: () => { send({ t: 'speed', speed: 0 }); set({ ...emptyGame, phase: 'menu' }); },
+    setSpeed: (speed) => { set({ speed }); send({ t: 'speed', speed }); },
+    async command(command) {
+      const r = await ask<CommandResult>((id) => send({ t: 'command', id, command }));
+      if (!r.ok) get().toast({ severity: 'warning', title: r.error });
+      return r;
+    },
+    query: (query) => ask((id) => send({ t: 'query', id, query })),
+    selectProvince: (id) => set({ selectedProvinceId: id, selectedArmyIds: [], mapMode: 'select', preview: null, panel: id ? 'province' : null, panelArg: id }),
+    selectArmies: (ids, additive = false) => set((s) => {
+      const next = additive ? [...new Set([...s.selectedArmyIds, ...ids])] : ids;
+      return { selectedArmyIds: next, selectedProvinceId: null, mapMode: 'select', preview: null, panel: next.length ? 'army' : null, panelArg: null };
+    }),
+    clearSelection: () => set({ selectedArmyIds: [], selectedProvinceId: null, mapMode: 'select', preview: null, panel: null, panelArg: null }),
+    setMapMode: (mapMode) => set({ mapMode, preview: null }),
+    openPanel: (panel, arg = null) => set({ panel, panelArg: arg }),
+    setPreview: (preview) => set({ preview }),
+    toast: (t) => set((s) => ({ toasts: [...s.toasts, { ...t, id: seq++ }].slice(-4) })),
+    dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+  };
+});
+/** Tick frazionario stimato al momento attuale, per animazioni fluide tra due aggiornamenti. */
+export function liveTick(s: Pick<GameStore, 'tick' | 'speed' | 'viewAt'>, now = performance.now()): number {
+  return s.tick + Math.min(4 * Math.max(1, s.speed), ((now - s.viewAt) / 1000) * 2 * s.speed);
+}

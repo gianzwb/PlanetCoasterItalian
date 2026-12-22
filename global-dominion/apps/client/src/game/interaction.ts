@@ -36,3 +36,21 @@ export async function confirmPendingOrder(accept: boolean): Promise<void> {
   if (!(await s.command({ type: 'declareWar', target: foe })).ok) return;
   if ((await s.command({ type: o.attack ? 'attack' : 'move', armyIds: o.armyIds, target: o.target })).ok) s.setMapMode('select');
 }
+
+let hoverSeq = 0, hoverAt = 0;
+/** Anteprima del percorso al passaggio del mouse (desktop), solo in modalità ordine. */
+export async function handleMapHover(hit: MapHit | null): Promise<void> {
+  const s = useGame.getState();
+  if (s.phase !== 'playing' || s.mapMode === 'select' || s.mapMode === 'patrol' || !s.selectedArmyIds.length || s.preview?.willDeclareWarOn && pendingOrder) return;
+  if (!hit) { s.setPreview(null); return; }
+  const now = performance.now();
+  if (now - hoverAt < 120) return;
+  hoverAt = now;
+  const n = ++hoverSeq, attack = s.mapMode === 'attack', armyIds = s.selectedArmyIds;
+  const enemy = hit.armyIds.find((id) => !armyIds.includes(id));
+  const target = enemy ? { armyId: enemy } : hit.provinceId ? { provinceId: hit.provinceId } : { pos: hit.pos };
+  const p = await s.query({ type: 'previewMove', armyIds, target, attack });
+  const t = useGame.getState();
+  if (n !== hoverSeq || t.mapMode === 'select' || pendingOrder) return;
+  t.setPreview({ ...p, willDeclareWarOn: undefined, attack }); // la conferma di guerra compare solo al clic
+}

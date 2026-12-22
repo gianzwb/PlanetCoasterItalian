@@ -16,6 +16,7 @@ interface Token { ids: ArmyId[]; lead: ArmyView; x: number; y: number; r: number
 const FONT = '"Barlow Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif';
 
 export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
+  (window as unknown as { __gdMap?: MlMap }).__gdMap = map; // aggancio per le prove e2e, come window.__gd
   const canvas = document.createElement('canvas');
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2';
   canvas.dataset.layer = 'units';

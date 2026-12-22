@@ -3,8 +3,6 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { WorldData } from '@gd/shared';
 import { startServer } from './server.ts';
-import { PostgresStore } from './storage/postgres.ts';
-import { SqliteStore } from './storage/sqlite.ts';
 
 /**
  * Variabili d'ambiente (tutte facoltative):
@@ -15,7 +13,7 @@ const env = process.env, here = (p: string) => fileURLToPath(new URL(p, import.m
 const staticDir = env.STATIC_DIR ? resolve(env.STATIC_DIR) : here('../../client/dist');
 const worldPath = [env.WORLD_PATH, here('../../client/public/world/world.json'), resolve(staticDir, 'world/world.json')].find((p) => p && existsSync(p));
 if (!worldPath) { console.error('Dati del mondo non trovati: generare apps/client/public/world/world.json o impostare WORLD_PATH.'); process.exit(1); }
-const store = env.DATABASE_URL ? new PostgresStore(env.DATABASE_URL) : new SqliteStore(env.SQLITE_PATH ? resolve(env.SQLITE_PATH) : here('../data/gd.sqlite'));
+const store = env.DATABASE_URL ? new (await import('./storage/postgres.ts')).PostgresStore(env.DATABASE_URL) : new (await import('./storage/sqlite.ts')).SqliteStore(env.SQLITE_PATH ? resolve(env.SQLITE_PATH) : here('../data/gd.sqlite'));
 const port = Number(env.PORT ?? 8787);
 if (!Number.isInteger(port) || port < 0 || port > 65535) { console.error(`PORT non valida: ${env.PORT}`); process.exit(1); }
 

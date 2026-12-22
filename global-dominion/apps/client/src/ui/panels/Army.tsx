@@ -6,7 +6,7 @@ import { mapApi } from '../../map/mapApi.ts';
 import { LEVEL, STANCE, TARGET, dec1, num, pct, plural, stamp } from '../lib/format.ts';
 import { attitudeOf, useAttitude, useLayout, useMyArmies } from '../lib/hooks.ts';
 import { unitLevelOf } from '../lib/rules.ts';
-import { ask, sfx } from '../lib/ui.ts';
+import { ask } from '../lib/ui.ts';
 import { CategorySymbol, Icon, type IconName } from '../components/Icon.tsx';
 import { Bar, Btn, Cost, Flag, H, IconBtn, NationTag, Row, Segmented, Stepper, UnitImg, cx } from '../components/kit.tsx';
 import { Panel } from '../components/Panel.tsx';
@@ -38,7 +38,7 @@ function Orders({ list, split, onSplit }: { list: ArmyView[]; split: boolean; on
   ];
   return (
     <div className="grid flex-none border-b border-line bg-ink/40" style={{ gridTemplateColumns: `repeat(${acts.length}, minmax(0, 1fr))` }} role="toolbar" aria-label="Ordini">
-      {acts.map((x) => <button key={x.id} type="button" aria-pressed={x.on} disabled={!!x.off} title={x.off || x.label} onClick={() => { sfx(); x.run(); }} className={cx('flex min-h-13 flex-col items-center justify-center gap-1 border-r border-line/60 last:border-0 disabled:opacity-35', x.on ? (x.tone ? 'bg-hostile text-white' : 'bg-amber text-[#1b1303]') : x.tone ? 'text-hostile2 hover:bg-white/5' : 'text-text hover:bg-white/5')}><Icon name={x.icon} size={20} /><span className="cond text-[0.92rem] font-semibold leading-none">{x.label}</span></button>)}
+      {acts.map((x) => <button key={x.id} type="button" aria-pressed={x.on} disabled={!!x.off} title={x.off || x.label} onClick={() => { x.run(); }} className={cx('flex min-h-13 flex-col items-center justify-center gap-1 border-r border-line/60 last:border-0 disabled:opacity-35', x.on ? (x.tone ? 'bg-hostile text-white' : 'bg-amber text-[#1b1303]') : x.tone ? 'text-hostile2 hover:bg-white/5' : 'text-text hover:bg-white/5')}><Icon name={x.icon} size={20} /><span className="cond text-[0.92rem] font-semibold leading-none">{x.label}</span></button>)}
     </div>
   );
 }
@@ -76,7 +76,7 @@ function Own({ list }: { list: ArmyView[] }) {
           {upgrade && <div className="mt-1.5 flex items-center gap-2 text-dim">Ammodernamento: <Cost cost={upgrade} stock={me?.resources} /></div>}
         </div>
       </>) : <div className="px-3">
-        <ul className="-mx-3 divide-y divide-line/60">{list.map((x) => <li key={x.id} className="flex items-center gap-2.5 py-1.5 pl-3 pr-1">{x.leadUnit && <UnitImg type={x.leadUnit} className="w-14 border border-line" />}<button type="button" className="min-w-0 flex-1 text-left hover:text-amber2" onClick={() => { sfx(); useGame.getState().selectArmies([x.id]); }}><span className="block truncate font-medium">{x.name}</span><span className={cx('text-[0.84rem]', armyStatus(x).tone)}>{armyStatus(x).text}</span></button><span className="num text-lg">{x.size}</span><Bar value={x.hp} tone="auto" className="w-10" /><IconBtn icon="close" size={15} label={`Togli ${x.name} dalla selezione`} onClick={() => useGame.getState().selectArmies(list.filter((y) => y.id !== x.id).map((y) => y.id))} /></li>)}</ul>
+        <ul className="-mx-3 divide-y divide-line/60">{list.map((x) => <li key={x.id} className="flex items-center gap-2.5 py-1.5 pl-3 pr-1">{x.leadUnit && <UnitImg type={x.leadUnit} className="w-14 border border-line" />}<button type="button" className="min-w-0 flex-1 text-left hover:text-amber2" onClick={() => { useGame.getState().selectArmies([x.id]); }}><span className="block truncate font-medium">{x.name}</span><span className={cx('text-[0.84rem]', armyStatus(x).tone)}>{armyStatus(x).text}</span></button><span className="num text-lg">{x.size}</span><Bar value={x.hp} tone="auto" className="w-10" /><IconBtn icon="close" size={15} label={`Togli ${x.name} dalla selezione`} onClick={() => useGame.getState().selectArmies(list.filter((y) => y.id !== x.id).map((y) => y.id))} /></li>)}</ul>
         <Row label="Efficienza media">{pct(hp * 100)}</Row><H>Atteggiamento</H><Stances value={stances.size === 1 ? a.stance : null} ids={list.map((x) => x.id)} />
       </div>}
     </Panel>
@@ -89,7 +89,7 @@ function Stances({ value, ids }: { value: Stance | null; ids: string[] }) {
 export function Stacks({ a }: { a: ArmyView }) {
   const open = useGame((s) => s.openPanel), doc = useGame((s) => s.me?.doctrine ?? 'western'), mine = useGame((s) => s.playerNationId === a.owner);
   return <ul className="divide-y divide-line/60 border-b border-line/60">{a.units.map((u) => { const s = unitStats(u.type, u.level), d = UNITS[u.type], hp = u.hp / Math.max(1, u.count * s.hp);
-    return <li key={u.id}><button type="button" onClick={() => { sfx('open'); open('units', `type:${u.type}`); }} className="row-hit flex w-full items-center gap-2.5 px-3 py-1.5 text-left"><UnitImg type={u.type} className="w-19 border border-line" /><span className="min-w-0 flex-1"><span className="cond block truncate text-[1.1rem] font-semibold leading-tight">{d.name}</span><span className="flex items-center gap-1.5 text-[0.84rem] text-dim"><CategorySymbol category={d.category} width={18} /><span className="truncate">{mine ? s.model[doc] : `Livello ${LEVEL[u.level]}`}</span></span><span className="mt-1 flex items-center gap-2"><Bar value={hp} tone="auto" className="flex-1" label="Punti ferita" /><span className="num w-20 text-right text-[0.88rem] leading-none text-dim">{num(u.hp)}/{num(u.count * s.hp)}</span></span></span><span className="flex w-9 flex-none flex-col items-end leading-none"><span className="num text-2xl leading-none">{u.count}</span><span className="num mt-1 text-[0.86rem] text-amber2">liv. {LEVEL[u.level]}</span></span></button></li>; })}</ul>;
+    return <li key={u.id}><button type="button" onClick={() => { open('units', `type:${u.type}`); }} className="row-hit flex w-full items-center gap-2.5 px-3 py-1.5 text-left"><UnitImg type={u.type} className="w-19 border border-line" /><span className="min-w-0 flex-1"><span className="cond block truncate text-[1.1rem] font-semibold leading-tight">{d.name}</span><span className="flex items-center gap-1.5 text-[0.84rem] text-dim"><CategorySymbol category={d.category} width={18} /><span className="truncate">{mine ? s.model[doc] : `Livello ${LEVEL[u.level]}`}</span></span><span className="mt-1 flex items-center gap-2"><Bar value={hp} tone="auto" className="flex-1" label="Punti ferita" /><span className="num w-20 text-right text-[0.88rem] leading-none text-dim">{num(u.hp)}/{num(u.count * s.hp)}</span></span></span><span className="flex w-9 flex-none flex-col items-end leading-none"><span className="num text-2xl leading-none">{u.count}</span><span className="num mt-1 text-[0.86rem] text-amber2">liv. {LEVEL[u.level]}</span></span></button></li>; })}</ul>;
 }
 function Power({ a }: { a: ArmyView }) {
   const rows = useMemo(() => TARGET_CLASSES.map((c) => { let at = 0, df = 0; for (const u of a.units) { const s = unitStats(u.type, u.level), k = u.hp / s.hp; at += (s.attack[c] ?? 0) * k; df += (s.defense[c] ?? 0) * k; } return [c, at, df] as [TargetClass, number, number]; }).filter(([, x, y]) => x + y > 0), [a.units]);

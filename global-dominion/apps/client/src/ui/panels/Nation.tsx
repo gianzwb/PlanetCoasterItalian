@@ -5,7 +5,7 @@ import { useGame } from '../../game/store.ts';
 import { mapApi } from '../../map/mapApi.ts';
 import { CONTINENT, RESOURCE, TIER, TREATY, compact, duration, gdp, num, pct, signed, stamp } from '../lib/format.ts';
 import { relationWith, useAttitude, useLive } from '../lib/hooks.ts';
-import { ask, sfx } from '../lib/ui.ts';
+import { ask } from '../lib/ui.ts';
 import { Icon } from '../components/Icon.tsx';
 import { Bar, Btn, Empty, Flag, H, IconBtn, NationTag, ResIcon, Row, Segmented, Tabs, cx } from '../components/kit.tsx';
 import { Panel } from '../components/Panel.tsx';
@@ -68,7 +68,7 @@ function Actions({ id, name, war, treaties, alive }: { id: NationId; name: strin
     <H>Azioni</H>
     <div className="flex flex-col gap-2">
       {coal && coal.leader === me && !theirs && <Btn icon="coalition" disabled={waiting('coalition')} onClick={() => void cmd({ type: 'propose', to: id, kind: 'coalition' })}>{waiting('coalition') ? 'Invito inviato' : `Invita in «${coal.name}»`}</Btn>}
-      <Btn icon="war" variant="danger" onClick={() => void ask({ title: `Dichiarare guerra? ${name}`, body: `${treaties.length ? 'Tutti i trattati decadono e la tua reputazione cala con tutte le nazioni.' : 'La tua reputazione calerà presso i loro amici.'} ${theirs ? 'La loro coalizione entrerà in guerra contro di te.' : ''}`.trim(), confirm: 'Dichiara guerra', danger: true }).then((ok) => { if (ok) { sfx('war'); void cmd({ type: 'declareWar', target: id }); } })}>Dichiara guerra</Btn>
+      <Btn icon="war" variant="danger" onClick={() => void ask({ title: `Dichiarare guerra? ${name}`, body: `${treaties.length ? 'Tutti i trattati decadono e la tua reputazione cala con tutte le nazioni.' : 'La tua reputazione calerà presso i loro amici.'} ${theirs ? 'La loro coalizione entrerà in guerra contro di te.' : ''}`.trim(), confirm: 'Dichiara guerra', danger: true }).then((ok) => { if (ok) { void cmd({ type: 'declareWar', target: id }); } })}>Dichiara guerra</Btn>
     </div>
   </>;
 }
@@ -81,13 +81,13 @@ export function ProposalCard({ p, who }: { p: Proposal; who?: boolean }) {
       <div className="flex items-start justify-between gap-2"><div className="min-w-0">{who && <NationTag id={mine ? p.to : p.from} className="mb-0.5" />}<div className="cond text-[1.1rem] font-semibold leading-tight">{title}</div></div><span className="num flex-none text-dim">scade tra {duration((p.expiresTick - now) / 30)}</span></div>
       {p.message && <p className="mt-1 leading-snug text-dim">{p.message}</p>}
       {p.trade && <div className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5"><span className="text-dim">{mine ? 'Dai' : 'Ricevi'}</span>{bundle(p.trade.give)}<span className="text-dim">{mine ? 'Ricevi' : 'Dai'}</span>{bundle(p.trade.get)}<span className="text-dim">Durata</span><span className="num">{p.trade.days} giorni, quantità al giorno</span></div>}
-      {!mine && <div className="mt-2 flex gap-2"><Btn className="flex-1" onClick={() => void cmd({ type: 'respond', proposalId: p.id, accept: false })}>Rifiuta</Btn><Btn variant="primary" className="flex-1" sound={p.kind === 'peace' ? 'peace' : 'click'} onClick={() => void cmd({ type: 'respond', proposalId: p.id, accept: true })}>Accetta</Btn></div>}
+      {!mine && <div className="mt-2 flex gap-2"><Btn className="flex-1" onClick={() => void cmd({ type: 'respond', proposalId: p.id, accept: false })}>Rifiuta</Btn><Btn variant="primary" className="flex-1" onClick={() => void cmd({ type: 'respond', proposalId: p.id, accept: true })}>Accetta</Btn></div>}
     </div>
   );
 }
 type Line = { r: ResourceId; n: number };
 function Side({ title, lines, set, stock }: { title: string; lines: Line[]; set(l: Line[]): void; stock?: ResourceBundle }) {
-  return <div><H right={lines.length < 3 && <button type="button" className="cond font-semibold text-amber2 hover:underline" onClick={() => { sfx(); set([...lines, { r: RESOURCE_IDS.find((r) => !lines.some((l) => l.r === r))!, n: 0 }]); }}>Aggiungi</button>}>{title}</H>
+  return <div><H right={lines.length < 3 && <button type="button" className="cond font-semibold text-amber2 hover:underline" onClick={() => { set([...lines, { r: RESOURCE_IDS.find((r) => !lines.some((l) => l.r === r))!, n: 0 }]); }}>Aggiungi</button>}>{title}</H>
     {lines.map((l, i) => <div key={i} className="mb-1.5 flex items-center gap-2"><ResIcon r={l.r} size={20} /><select aria-label="Risorsa" className="field flex-1" value={l.r} onChange={(e) => set(lines.map((x, j) => (j === i ? { ...x, r: e.target.value as ResourceId } : x)))}>{RESOURCE_IDS.map((r) => <option key={r} value={r} disabled={r !== l.r && lines.some((x) => x.r === r)}>{RESOURCE[r].name}{stock ? ` (hai ${compact(stock[r] ?? 0)})` : ''}</option>)}</select><input aria-label="Quantità al giorno" className="field num w-24! text-right text-lg" inputMode="numeric" value={l.n || ''} placeholder="0" onChange={(e) => set(lines.map((x, j) => (j === i ? { ...x, n: Math.min(1_000_000, Number(e.target.value.replace(/\D/g, '')) || 0) } : x)))} />{lines.length > 1 && <IconBtn icon="close" size={15} label="Togli" onClick={() => set(lines.filter((_, j) => j !== i))} />}</div>)}</div>;
 }
 function Trade({ id, war }: { id: NationId; war: boolean }) {
@@ -108,6 +108,6 @@ function Chat({ id }: { id: NationId }) {
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [list.length]);
   return <>
     <div className="scroll flex min-h-0 flex-1 flex-col gap-2 px-3 py-3">{list.length ? list.map((m) => <div key={m.id} className={cx('max-w-[85%] px-2.5 py-1.5', m.from === me ? 'self-end bg-amber/20' : 'self-start border border-line bg-raise')}><p className="whitespace-pre-wrap break-words leading-snug select-text">{m.text}</p><div className="num mt-0.5 text-[0.82rem] text-dim">{stamp(start, m.tick)}</div></div>) : <Empty icon="message">Nessun messaggio. Scrivi per aprire il dialogo.</Empty>}<div ref={end} /></div>
-    <form className="flex flex-none gap-2 border-t border-line bg-raise/50 p-2" onSubmit={(e) => { e.preventDefault(); if (!text.trim()) return; sfx(); void cmd({ type: 'sendMessage', to: id, text: text.trim() }); setText(''); }}><input className="field flex-1" maxLength={400} value={text} onChange={(e) => setText(e.target.value)} placeholder="Scrivi un messaggio" aria-label="Messaggio" /><button type="submit" className="btn btn-primary" disabled={!text.trim()}>Invia</button></form>
+    <form className="flex flex-none gap-2 border-t border-line bg-raise/50 p-2" onSubmit={(e) => { e.preventDefault(); if (!text.trim()) return; void cmd({ type: 'sendMessage', to: id, text: text.trim() }); setText(''); }}><input className="field flex-1" maxLength={400} value={text} onChange={(e) => setText(e.target.value)} placeholder="Scrivi un messaggio" aria-label="Messaggio" /><button type="submit" className="btn btn-primary" disabled={!text.trim()}>Invia</button></form>
   </>;
 }

@@ -4,21 +4,20 @@ import { useShallow } from 'zustand/react/shallow';
 import { useGame } from '../../game/store.ts';
 import { RESOURCE, clock, compact, dateShort, num, signed } from '../lib/format.ts';
 import { useLayout, useLive, useNation, useRoomy } from '../lib/hooks.ts';
-import { sfx } from '../lib/ui.ts';
 import { Icon } from '../components/Icon.tsx';
 import { Bar, Flag, ResIcon, cx } from '../components/kit.tsx';
 
 /** Ultima velocità diversa da zero, per riprendere dopo la pausa. */
 let lastSpeed: GameSpeed = 1;
-export function setSpeed(s: GameSpeed): void { if (s) lastSpeed = s; sfx(); useGame.getState().setSpeed(s); }
+export function setSpeed(s: GameSpeed): void { if (s) lastSpeed = s; useGame.getState().setSpeed(s); }
 export function togglePause(): void { const s = useGame.getState().speed; if (s) lastSpeed = s; setSpeed(s ? 0 : lastSpeed); }
 
 const Resource = memo(function Resource({ r, open, onOpen, inline }: { r: ResourceId; open: boolean; onOpen(r: ResourceId | null): void; inline: boolean }) {
   const v = useGame(useShallow((s) => { const m = s.me; return m ? { stock: Math.trunc(m.resources[r]), net: Math.round(m.income[r] - m.expenses[r]), short: m.shortages.includes(r), full: m.capacity[r] > 0 && m.resources[r] >= m.capacity[r] * 0.995 } : { stock: 0, net: 0, short: false, full: false }; }));
   const net = <span className={cx('num leading-none', inline ? 'text-[0.85rem]' : 'text-[0.82rem]', v.short || v.net < 0 ? 'text-hostile2' : v.net > 0 ? 'text-good' : 'text-faint')}>{signed(v.net)}</span>;
   return (
-    <button type="button" aria-expanded={open} aria-label={`${RESOURCE[r].name}: ${num(v.stock)}, ${signed(v.net, num)} al giorno${v.short ? ', in esaurimento' : ''}`} title={RESOURCE[r].name} onClick={() => { sfx(); onOpen(open ? null : r); }}
-      className={cx('row-hit flex h-full flex-none items-center gap-1.5 border-r border-line/70 text-left', inline ? 'px-2.5' : 'min-w-[5.1rem] px-2.5', open && 'bg-white/8', v.short && 'bg-hostile/20')}>
+    <button type="button" aria-expanded={open} aria-label={`${RESOURCE[r].name}: ${num(v.stock)}, ${signed(v.net, num)} al giorno${v.short ? ', in esaurimento' : ''}`} title={RESOURCE[r].name} onClick={() => { onOpen(open ? null : r); }}
+      className={cx('row-hit flex h-full flex-none items-center gap-1.5 border-r border-line/70 text-left', inline ? 'px-2.5' : 'min-w-[5.1rem] max-w-32 flex-1! px-2.5', open && 'bg-white/8', v.short && 'bg-hostile/20')}>
       <ResIcon r={r} size={inline ? 16 : 20} />
       {inline ? <><span className="num text-[1.02rem] leading-none">{compact(v.stock)}</span>{net}</>
         : <span className="flex flex-col gap-0.5"><span className={cx('num text-[1.08rem] leading-none', v.full && 'text-amber2')}>{compact(v.stock)}</span>{net}</span>}
@@ -50,7 +49,7 @@ function Clock({ compact: c }: { compact?: boolean }) {
 function Victory({ small }: { small?: boolean }) {
   const v = useGame(useShallow((s) => ({ vp: s.me?.victoryPoints ?? 0, goal: s.settings?.victoryGoal ?? 0 })));
   return (
-    <button type="button" onClick={() => { sfx('open'); useGame.getState().openPanel('ranking'); }} aria-label={`Punti vittoria: ${v.vp} su ${v.goal}`} title="Punti vittoria" className={cx('row-hit flex h-full flex-none items-center gap-1.5', small ? 'px-1.5' : 'border-l border-line/70 px-3')}>
+    <button type="button" onClick={() => { useGame.getState().openPanel('ranking'); }} aria-label={`Punti vittoria: ${v.vp} su ${v.goal}`} title="Punti vittoria" className={cx('row-hit flex h-full flex-none items-center gap-1.5', small ? 'px-1.5' : 'border-l border-line/70 px-3')}>
       <Icon name="star" size={15} className="text-amber" />
       <span className="flex flex-col gap-1"><span className="num text-[1.02rem] leading-none">{num(v.vp)}<span className="text-[0.82rem] text-dim">/{num(v.goal)}</span></span>{!small && <Bar value={v.goal ? v.vp / v.goal : 0} className="h-1 w-16" label="Progresso verso la vittoria" />}</span>
     </button>
@@ -66,7 +65,7 @@ function Speed({ small }: { small?: boolean }) {
   );
   return (
     <div className="relative flex h-full flex-none border-l border-line/70">{pause}
-      <button type="button" aria-expanded={open} aria-label={`Velocità ${shown}x, cambia`} onClick={() => { sfx(); setOpen(!open); }} className={cx('num w-11 border-l border-line/50 text-[1.1rem]', speed ? 'text-amber2' : 'text-dim')}>{shown}x</button>
+      <button type="button" aria-expanded={open} aria-label={`Velocità ${shown}x, cambia`} onClick={() => { setOpen(!open); }} className={cx('num w-11 border-l border-line/50 text-[1.1rem]', speed ? 'text-amber2' : 'text-dim')}>{shown}x</button>
       {open && <div className="plate a-fade absolute right-0 top-full z-30 flex" role="group" aria-label="Velocità del tempo">{SPEEDS.filter((x) => x > 0).map((x) => <button key={x} type="button" aria-pressed={speed === x} onClick={() => { setSpeed(x); setOpen(false); }} className={cx('num size-12 border-l border-line/60 text-[1.15rem] first:border-0', speed === x ? 'bg-raise2 text-amber2' : 'text-text')}>{x}x</button>)}</div>}
     </div>
   );
@@ -74,7 +73,7 @@ function Speed({ small }: { small?: boolean }) {
 export function TopBar() {
   const layout = useLayout(), roomy = useRoomy(), id = useGame((s) => s.playerNationId), nation = useNation(id), [res, setRes] = useState<ResourceId | null>(null);
   const flag = (w: number, name: boolean) => (
-    <button type="button" onClick={() => { sfx('open'); useGame.getState().openPanel('nation', id); }} aria-label={`${nation?.name ?? 'Nazione'}: apri la scheda della nazione`} className={cx('row-hit flex h-full flex-none items-center gap-2.5 border-r border-line/70 pl-3', name ? 'pr-3' : 'pr-2.5')}>
+    <button type="button" onClick={() => { useGame.getState().openPanel('nation', id); }} aria-label={`${nation?.name ?? 'Nazione'}: apri la scheda della nazione`} className={cx('row-hit flex h-full flex-none items-center gap-2.5 border-r border-line/70 pl-3', name ? 'pr-3' : 'pr-2.5')}>
       <Flag iso2={nation?.iso2} w={w} />{name && <span className="cond max-w-44 truncate text-[1.22rem] font-semibold leading-none">{nation?.name}</span>}
     </button>
   );

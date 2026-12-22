@@ -4,7 +4,6 @@ import { useShallow } from 'zustand/react/shallow';
 import { useGame } from '../../game/store.ts';
 import { TIER, fold, stamp } from '../lib/format.ts';
 import { attitudeOf, relationWith, useAttitude } from '../lib/hooks.ts';
-import { sfx } from '../lib/ui.ts';
 import { Icon } from '../components/Icon.tsx';
 import { Empty, Flag, SearchField, Tabs, cx } from '../components/kit.tsx';
 import { Panel } from '../components/Panel.tsx';
@@ -37,7 +36,7 @@ function Nations() {
 }
 const NationRow = memo(function NationRow({ n }: { n: NationStatic }) {
   const o = useGame((s) => relationWith(s.relations, s.playerNationId, n.id).opinion), tr = useGame(useShallow((s) => relationWith(s.relations, s.playerNationId, n.id).treaties)), att = useAttitude(n.id), rank = useGame((s) => s.nations[n.id]?.militaryRank);
-  return <button type="button" onClick={() => { sfx(); useGame.getState().openPanel('nation', n.id); }} className={cx('row-hit flex h-full w-full items-center gap-3 border-b border-line/60 px-3 text-left', att === 'war' && 'bg-hostile/12')}><Flag iso2={n.iso2} w={34} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{n.name}</span><span className="flex items-center gap-2 text-[0.84rem] text-dim">{att === 'neutral' ? TIER[n.tier].name : <AttitudeTag a={att} />}{!!rank && <span className="num">{rank}°</span>}{tr.map((t) => <Icon key={t} name={t} size={15} className="text-ally" />)}</span></span><Opinion v={o} /></button>;
+  return <button type="button" onClick={() => { useGame.getState().openPanel('nation', n.id); }} className={cx('row-hit flex h-full w-full items-center gap-3 border-b border-line/60 px-3 text-left', att === 'war' && 'bg-hostile/12')}><Flag iso2={n.iso2} w={34} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{n.name}</span><span className="flex items-center gap-2 text-[0.84rem] text-dim">{att === 'neutral' ? TIER[n.tier].name : <AttitudeTag a={att} />}{!!rank && <span className="num">{rank}°</span>}{tr.map((t) => <Icon key={t} name={t} size={15} className="text-ally" />)}</span></span><Opinion v={o} /></button>;
 });
 function Proposals() {
   const me = useGame((s) => s.playerNationId), all = useGame((s) => s.proposals), a = all.filter((p) => p.to === me), b = all.filter((p) => p.from === me);
@@ -46,5 +45,5 @@ function Proposals() {
 function Inbox() {
   const me = useGame((s) => s.playerNationId), msgs = useGame((s) => s.messages), by = useGame((s) => s.nationById), start = useGame((s) => s.startDate);
   const threads = useMemo(() => { const m = new Map<string, { last: (typeof msgs)[number]; unread: number }>(); for (const x of msgs) { const o = x.from === me ? x.to : x.from, t = m.get(o); m.set(o, { last: x, unread: (t?.unread ?? 0) + (x.to === me && !x.read ? 1 : 0) }); } return [...m].sort((a, b) => b[1].last.tick - a[1].last.tick); }, [msgs, me]);
-  return threads.length ? <ul className="divide-y divide-line/60">{threads.map(([id, t]) => <li key={id}><button type="button" onClick={() => { sfx(); useGame.getState().openPanel('nation', id); }} className="row-hit flex w-full items-center gap-3 px-3 py-2 text-left"><Flag iso2={by[id]?.iso2} w={34} /><span className="min-w-0 flex-1"><span className="flex justify-between gap-2"><span className={cx('truncate', t.unread ? 'font-semibold' : 'font-medium')}>{by[id]?.name}</span><span className="num flex-none text-[0.86rem] text-dim">{stamp(start, t.last.tick)}</span></span><span className={cx('block truncate', t.unread ? 'text-text' : 'text-dim')}>{t.last.from === me && 'Tu: '}{t.last.text}</span></span>{t.unread > 0 && <i className="size-2 flex-none rounded-full bg-amber" aria-label="Non letto" />}</button></li>)}</ul> : <Empty icon="message">Nessun messaggio.</Empty>;
+  return threads.length ? <ul className="divide-y divide-line/60">{threads.map(([id, t]) => <li key={id}><button type="button" onClick={() => { useGame.getState().openPanel('nation', id); }} className="row-hit flex w-full items-center gap-3 px-3 py-2 text-left"><Flag iso2={by[id]?.iso2} w={34} /><span className="min-w-0 flex-1"><span className="flex justify-between gap-2"><span className={cx('truncate', t.unread ? 'font-semibold' : 'font-medium')}>{by[id]?.name}</span><span className="num flex-none text-[0.86rem] text-dim">{stamp(start, t.last.tick)}</span></span><span className={cx('block truncate', t.unread ? 'text-text' : 'text-dim')}>{t.last.from === me && 'Tu: '}{t.last.text}</span></span>{t.unread > 0 && <i className="size-2 flex-none rounded-full bg-amber" aria-label="Non letto" />}</button></li>)}</ul> : <Empty icon="message">Nessun messaggio.</Empty>;
 }

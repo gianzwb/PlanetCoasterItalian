@@ -2,21 +2,21 @@ import { memo, useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } fr
 import { RESOURCE_IDS, type NationId, type ResourceBundle, type ResourceId, type UnitTypeId } from '@gd/shared';
 import { useGame } from '../../game/store.ts';
 import { RESOURCE, asset, compact, num } from '../lib/format.ts';
-import { sfx, useUi } from '../lib/ui.ts';
+import { useUi } from '../lib/ui.ts';
 import { Icon, type IconName } from './Icon.tsx';
 
 export const cx = (...a: (string | false | null | undefined)[]): string => a.filter(Boolean).join(' ');
 
-type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'danger' | 'ghost'; icon?: IconName; sound?: Parameters<typeof sfx>[0] | null };
-export function Btn({ variant = 'default', icon, sound = 'click', className, children, onClick, ...p }: BtnProps) {
+type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' | 'danger' | 'ghost'; icon?: IconName };
+export function Btn({ variant = 'default', icon, className, children, ...p }: BtnProps) {
   return (
-    <button type="button" className={cx('btn', variant !== 'default' && `btn-${variant}`, className)} onClick={(e) => { if (sound) sfx(sound); onClick?.(e); }} {...p}>
+    <button type="button" className={cx('btn', variant !== 'default' && `btn-${variant}`, className)} {...p}>
       {icon && <Icon name={icon} size={17} />}{children}
     </button>
   );
 }
 export function IconBtn({ icon, label, className, onClick, size = 19, active, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: IconName; label: string; size?: number; active?: boolean }) {
-  return <button type="button" aria-label={label} title={label} aria-pressed={active} className={cx('icon-btn', active && 'text-amber2!', className)} onClick={(e) => { sfx(); onClick?.(e); }} {...p}><Icon name={icon} size={size} /></button>;
+  return <button type="button" aria-label={label} title={label} aria-pressed={active} className={cx('icon-btn', active && 'text-amber2!', className)} onClick={(e) => { onClick?.(e); }} {...p}><Icon name={icon} size={size} /></button>;
 }
 export const Flag = memo(function Flag({ iso2, w = 24, className }: { iso2: string | undefined; w?: number; className?: string }) {
   return iso2 ? <img src={asset(`flags/${iso2}.svg`)} alt="" width={w} height={(w * 3) / 4} draggable={false} loading="lazy" className={cx('flex-none border border-black/60 object-cover', className)} style={{ width: w, height: (w * 3) / 4 }} /> : null;
@@ -26,7 +26,7 @@ export function NationTag({ id, w = 20, link = true, className }: { id: NationId
   if (!n) return null;
   const body = <><Flag iso2={n.iso2} w={w} /><span className="truncate">{n.name}</span></>;
   return link
-    ? <button type="button" className={cx('inline-flex min-w-0 items-center gap-1.5 text-left hover:text-amber2', className)} onClick={() => { sfx(); useGame.getState().openPanel('nation', id); }}>{body}</button>
+    ? <button type="button" className={cx('inline-flex min-w-0 items-center gap-1.5 text-left hover:text-amber2', className)} onClick={() => { useGame.getState().openPanel('nation', id); }}>{body}</button>
     : <span className={cx('inline-flex min-w-0 items-center gap-1.5', className)}>{body}</span>;
 }
 export const UnitImg = memo(function UnitImg({ type, className }: { type: UnitTypeId; className?: string }) {
@@ -50,13 +50,13 @@ export function Bar({ value, tone = 'amber', className, label }: { value: number
   const bg = { amber: 'bg-amber', good: 'bg-good', hostile: 'bg-hostile', ally: 'bg-ally', dim: 'bg-line2' }[t];
   return <div role="progressbar" aria-label={label} aria-valuenow={Math.round(v * 100)} aria-valuemin={0} aria-valuemax={100} className={cx('h-1.5 overflow-hidden bg-ink ring-1 ring-line', className)}><div className={cx('h-full', bg)} style={{ width: `${v * 100}%` }} /></div>;
 }
-export function Tabs<T extends string>({ tabs, value, onChange, className }: { tabs: { id: T; label: string; badge?: number; icon?: IconName }[]; value: T; onChange(v: T): void; className?: string }) {
+export function Tabs<T extends string>({ tabs, value, onChange, className }: { tabs: { id: NoInfer<T>; label: string; badge?: number; icon?: IconName }[]; value: T; onChange(v: NoInfer<T>): void; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { const box = ref.current, el = box?.querySelector<HTMLElement>('[aria-selected=true]'); if (box && el && box.scrollWidth > box.clientWidth) box.scrollTo({ left: el.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2 }); }, [value]);
   return (
     <div ref={ref} role="tablist" className={cx('noscroll relative flex flex-none border-b border-line bg-ink/40', className)}>
       {tabs.map((t) => (
-        <button key={t.id} type="button" role="tab" aria-selected={value === t.id} onClick={() => { sfx(); onChange(t.id); }}
+        <button key={t.id} type="button" role="tab" aria-selected={value === t.id} onClick={() => { onChange(t.id); }}
           className={cx('cond relative flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-3 text-[1.02rem] font-semibold pointer-coarse:min-h-11', value === t.id ? 'bg-raise text-text shadow-[inset_0_2px_0_var(--color-amber)]' : 'text-dim hover:text-text')}>
           {t.icon && <Icon name={t.icon} size={16} />}{t.label}{!!t.badge && <Badge n={t.badge} />}
         </button>
@@ -73,19 +73,19 @@ export function Row({ label, children, className }: { label: ReactNode; children
 export const H = ({ children, right, className }: { children: ReactNode; right?: ReactNode; className?: string }) => <div className={cx('flex items-end justify-between gap-2 pb-1 pt-3', className)}><h3 className="text-[1.08rem] leading-none text-text">{children}</h3>{right}</div>;
 export const Empty = ({ icon = 'info', children }: { icon?: IconName; children: ReactNode }) => <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-dim"><Icon name={icon} size={28} className="text-line2" /><p className="max-w-72">{children}</p></div>;
 
-export function Segmented<T extends string | number>({ options, value, onChange, label, className }: { options: { id: T; label: ReactNode; title?: string }[]; value: T; onChange(v: T): void; label: string; className?: string }) {
+export function Segmented<T extends string | number>({ options, value, onChange, label, className }: { options: { id: NoInfer<T>; label: ReactNode; title?: string }[]; value: T; onChange(v: NoInfer<T>): void; label: string; className?: string }) {
   return (
     <div role="radiogroup" aria-label={label} className={cx('flex border border-line2 bg-ink', className)}>
-      {options.map((o) => <button key={String(o.id)} type="button" role="radio" aria-checked={value === o.id} title={o.title} onClick={() => { sfx(); onChange(o.id); }} className={cx('cond min-h-9 flex-1 px-2 text-[0.98rem] font-semibold leading-tight pointer-coarse:min-h-11', value === o.id ? 'bg-amber text-[#1b1303]' : 'text-dim hover:bg-white/5 hover:text-text')}>{o.label}</button>)}
+      {options.map((o) => <button key={String(o.id)} type="button" role="radio" aria-checked={value === o.id} title={o.title} onClick={() => { onChange(o.id); }} className={cx('cond min-h-9 flex-1 px-2 text-[0.98rem] font-semibold leading-tight pointer-coarse:min-h-11', value === o.id ? 'bg-amber text-[#1b1303]' : 'text-dim hover:bg-white/5 hover:text-text')}>{o.label}</button>)}
     </div>
   );
 }
 export function Stepper({ value, min = 0, max, onChange, label }: { value: number; min?: number; max: number; onChange(v: number): void; label: string }) {
   return (
     <div className="flex flex-none items-center border border-line2 bg-ink" role="group" aria-label={label}>
-      <button type="button" aria-label="Diminuisci" disabled={value <= min} onClick={() => { sfx(); onChange(value - 1); }} className="grid size-9 place-items-center text-dim hover:text-text disabled:opacity-30 pointer-coarse:size-11"><Icon name="minus" size={16} /></button>
+      <button type="button" aria-label="Diminuisci" disabled={value <= min} onClick={() => { onChange(value - 1); }} className="grid size-9 place-items-center text-dim hover:text-text disabled:opacity-30 pointer-coarse:size-11"><Icon name="minus" size={16} /></button>
       <span className="num min-w-8 text-center text-lg">{num(value)}</span>
-      <button type="button" aria-label="Aumenta" disabled={value >= max} onClick={() => { sfx(); onChange(value + 1); }} className="grid size-9 place-items-center text-dim hover:text-text disabled:opacity-30 pointer-coarse:size-11"><Icon name="plus" size={16} /></button>
+      <button type="button" aria-label="Aumenta" disabled={value >= max} onClick={() => { onChange(value + 1); }} className="grid size-9 place-items-center text-dim hover:text-text disabled:opacity-30 pointer-coarse:size-11"><Icon name="plus" size={16} /></button>
     </div>
   );
 }
@@ -106,7 +106,7 @@ export function DialogHost() {
     <div className="a-fade absolute inset-0 z-50 grid place-items-center bg-black/55 p-4" onClick={() => d.resolve(false)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); d.resolve(false); } }}>
       <div role="alertdialog" aria-modal="true" aria-labelledby="dlg-t" aria-describedby="dlg-b" className={cx('plate a-up w-full max-w-sm border-t-2', d.danger ? 'border-t-hostile' : 'border-t-amber')} onClick={(e) => e.stopPropagation()}>
         <div className="p-4"><h2 id="dlg-t" className="text-xl leading-tight">{d.title}</h2><p id="dlg-b" className="mt-2 whitespace-pre-line text-dim">{d.body}</p></div>
-        <div className="flex gap-2 border-t border-line p-3"><Btn className="flex-1" onClick={() => d.resolve(false)}>{d.cancel ?? 'Annulla'}</Btn><button ref={ref} type="button" className={cx('btn flex-1', d.danger ? 'btn-danger' : 'btn-primary')} onClick={() => { sfx(); d.resolve(true); }}>{d.confirm}</button></div>
+        <div className="flex gap-2 border-t border-line p-3"><Btn className="flex-1" onClick={() => d.resolve(false)}>{d.cancel ?? 'Annulla'}</Btn><button ref={ref} type="button" className={cx('btn flex-1', d.danger ? 'btn-danger' : 'btn-primary')} onClick={() => { d.resolve(true); }}>{d.confirm}</button></div>
       </div>
     </div>
   );

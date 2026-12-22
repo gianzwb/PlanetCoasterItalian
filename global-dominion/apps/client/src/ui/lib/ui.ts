@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { audio, type SoundId } from '../../audio/index.ts';
 
 export type NotifyLevel = 'all' | 'important' | 'none';
 export interface Prefs { scale: number; reduceMotion: boolean; pauseOnDanger: boolean; notify: NotifyLevel; tutorial: boolean }
@@ -19,4 +18,3 @@ export const useUi = create<UiStore>()((set, get) => ({
 }));
 /** Conferma modale interna (mai window.confirm). */
 export const ask = (d: Omit<Dialog, 'resolve'>): Promise<boolean> => new Promise((resolve) => useUi.getState().setDialog({ ...d, resolve: (ok) => { useUi.getState().setDialog(null); resolve(ok); } }));
-export const sfx = (id: SoundId = 'click'): void => audio.play(id);

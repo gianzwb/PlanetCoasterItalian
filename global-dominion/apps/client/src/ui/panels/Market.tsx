@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { TRADABLE_IDS, type MarketState, type TradableId } from '@gd/shared';
 import { useGame } from '../../game/store.ts';
 import { RESOURCE, dec1, dec2, num } from '../lib/format.ts';
-import { sfx } from '../lib/ui.ts';
 import { Btn, Range, ResIcon, Row, Segmented, cx } from '../components/kit.tsx';
 import { Panel } from '../components/Panel.tsx';
 
@@ -22,7 +21,7 @@ export function MarketPanel() {
   return (
     <Panel label="Borsa" title="Borsa mondiale" icon="market" width={400} sheet="full" onClose={() => useGame.getState().openPanel(null)} sub={`Commissione ${dec1(fee * 100)}%`} bodyClass="pb-4">
       <ul className="divide-y divide-line/70 border-b border-line">{TRADABLE_IDS.map((k) => { const d = change(m, k); return (
-        <li key={k}><button type="button" aria-pressed={k === r} onClick={() => { sfx(); setR(k); }} className={cx('row-hit flex w-full items-center gap-3 px-3 py-2 text-left', k === r && 'bg-raise2 shadow-[inset_3px_0_0_var(--color-amber)]')}>
+        <li key={k}><button type="button" aria-pressed={k === r} onClick={() => { setR(k); }} className={cx('row-hit flex w-full items-center gap-3 px-3 py-2 text-left', k === r && 'bg-raise2 shadow-[inset_3px_0_0_var(--color-amber)]')}>
           <ResIcon r={k} size={22} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{RESOURCE[k].name}</span><span className="num text-[0.88rem] text-dim">Hai {num(me.resources[k])}</span></span>
           <Spark data={[...m.history[k], m.prices[k]]} /><span className="w-16 text-right"><span className="num block text-[1.12rem] leading-tight">{dec2(m.prices[k])}</span><span className={cx('num text-[0.88rem]', d > 0.05 ? 'text-good' : d < -0.05 ? 'text-hostile2' : 'text-dim')}>{d > 0.05 ? '▲' : d < -0.05 ? '▼' : ''} {dec1(Math.abs(d))}%</span></span>
         </button></li>); })}</ul>
@@ -31,10 +30,10 @@ export function MarketPanel() {
         <PriceChart data={[...m.history[r], m.prices[r]]} />
         <Segmented className="mt-2" label="Operazione" value={side} onChange={setSide} options={[{ id: 'buy', label: 'Compra' }, { id: 'sell', label: 'Vendi' }]} />
         <div className="mt-2 flex items-center gap-3"><Range label="Quantità" max={Math.max(1, max)} step={step} value={n} disabled={max <= 0} onChange={setAmount} /><input className="field num w-24! flex-none text-right text-lg" inputMode="numeric" aria-label="Quantità" value={n || ''} placeholder="0" onChange={(e) => setAmount(Math.min(max, Number(e.target.value.replace(/\D/g, '')) || 0))} /></div>
-        <div className="flex gap-1.5">{[0.25, 0.5, 1].map((f) => <button key={f} type="button" onClick={() => { sfx(); setAmount(Math.floor(max * f)); }} className="cond min-h-8 flex-1 border border-line text-dim hover:text-text pointer-coarse:min-h-10">{f === 1 ? 'Massimo' : `${f * 100}%`}</button>)}</div>
+        <div className="flex gap-1.5">{[0.25, 0.5, 1].map((f) => <button key={f} type="button" onClick={() => { setAmount(Math.floor(max * f)); }} className="cond min-h-8 flex-1 border border-line text-dim hover:text-text pointer-coarse:min-h-10">{f === 1 ? 'Massimo' : `${f * 100}%`}</button>)}</div>
         <div className="mt-2"><Row label="Prezzo medio">{dec2(avg)}</Row><Row label={side === 'buy' ? 'Spesa totale' : 'Ricavo netto'}><span className="inline-flex items-center gap-1.5 text-xl"><ResIcon r="money" size={17} />{num(total)}</span></Row></div>
         {max <= 0 && <p className="mt-1.5 text-dim">{side === 'sell' ? 'Non hai scorte da vendere.' : room < 1 ? 'Deposito pieno: non c’è spazio per altri acquisti.' : 'Denaro insufficiente per comprare.'}</p>}
-        <Btn variant="primary" className="mt-3 w-full" sound="cash" disabled={n <= 0} onClick={() => void cmd({ type: side === 'buy' ? 'marketBuy' : 'marketSell', resource: r, amount: n }).then((x) => { if (x.ok) setAmount(0); })}>{n > 0 ? `${side === 'buy' ? 'Compra' : 'Vendi'} ${num(n)}` : 'Scegli la quantità'}</Btn>
+        <Btn variant="primary" className="mt-3 w-full" disabled={n <= 0} onClick={() => void cmd({ type: side === 'buy' ? 'marketBuy' : 'marketSell', resource: r, amount: n }).then((x) => { if (x.ok) setAmount(0); })}>{n > 0 ? `${side === 'buy' ? 'Compra' : 'Vendi'} ${num(n)}` : 'Scegli la quantità'}</Btn>
       </div>
     </Panel>
   );

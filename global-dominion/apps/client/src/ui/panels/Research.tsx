@@ -4,7 +4,7 @@ import { useGame } from '../../game/store.ts';
 import { BRANCH, LEVEL, duration, ticksLeft } from '../lib/format.ts';
 import { useLive, useMyProvinces } from '../lib/hooks.ts';
 import { missingTechs, researchSpeed, techStatus, type TechStatus } from '../lib/rules.ts';
-import { ask, sfx } from '../lib/ui.ts';
+import { ask } from '../lib/ui.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { Bar, Btn, Cost, IconBtn, Tabs, UnitImg, cx } from '../components/kit.tsx';
 import { Panel } from '../components/Panel.tsx';
@@ -42,7 +42,7 @@ export function ResearchPanel() {
             </div>
             <div className="grid flex-1 gap-1" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
               {l.techs.map((t) => { const st = techStatus(me, t, tick), on = sel === t.id;
-                return <button key={t.id} type="button" role="cell" aria-pressed={on} aria-label={`${t.name}: ${STATUS[st].label}`} onClick={() => { sfx(); setSel(on ? null : t.id); }} className={cx('flex min-h-11 flex-col items-center justify-center border px-0.5 leading-none', STATUS[st].cls, on && 'outline-2 -outline-offset-1 outline-amber2')}>
+                return <button key={t.id} type="button" role="cell" aria-pressed={on} aria-label={`${t.name}: ${STATUS[st].label}`} onClick={() => { setSel(on ? null : t.id); }} className={cx('flex min-h-11 flex-col items-center justify-center border px-0.5 leading-none', STATUS[st].cls, on && 'outline-2 -outline-offset-1 outline-amber2')}>
                   <span className="num text-[1.15rem] leading-none">{LEVEL[t.unit?.level ?? Number(t.id.split(':')[2])]}</span>
                   <span className="mt-1 flex items-center text-[0.76rem]">{st === 'done' ? <Icon name="check" size={13} /> : st === 'locked' ? <Icon name="lock" size={12} /> : st === 'day' ? <span className="whitespace-nowrap">g. {t.minDay}</span> : st === 'active' ? <Icon name="clock" size={13} /> : <span className="whitespace-nowrap">{duration(t.hours / researchSpeed(me, labs)).replace(' min', "'")}</span>}</span>
                 </button>; })}
@@ -57,7 +57,7 @@ export function ResearchPanel() {
 function Slots({ me, onPick }: { me: NationState; onPick(id: string): void }) {
   const now = useLive(500), cmd = useGame((s) => s.command);
   return <div className="grid flex-none gap-px border-b border-line bg-line/60" style={{ gridTemplateColumns: `repeat(${me.researchSlots}, minmax(0, 1fr))` }}>{Array.from({ length: me.researchSlots }, (_, i) => { const r = me.research[i], t = r && TECHS[r.techId];
-    return r && t ? <div key={r.techId} className="flex items-center gap-1 bg-panel pl-3"><button type="button" onClick={() => { sfx(); onPick(r.techId); }} className="min-w-0 flex-1 py-2 text-left"><span className="flex justify-between gap-2"><span className="truncate font-medium">{t.name}</span><span className="num flex-none text-dim">{ticksLeft(r.endTick, now)}</span></span><Bar value={(now - r.startTick) / Math.max(1, r.endTick - r.startTick)} className="mt-1.5" label="Avanzamento ricerca" /></button><IconBtn icon="close" size={15} label={`Interrompi ${t.name}`} onClick={() => void ask({ title: 'Interrompere la ricerca?', body: `${t.name}: recuperi il 90% delle risorse per la parte non svolta.`, confirm: 'Interrompi', cancel: 'Continua', danger: true }).then((ok) => { if (ok) void cmd({ type: 'cancelResearch', techId: r.techId }); })} /></div>
+    return r && t ? <div key={r.techId} className="flex items-center gap-1 bg-panel pl-3"><button type="button" onClick={() => { onPick(r.techId); }} className="min-w-0 flex-1 py-2 text-left"><span className="flex justify-between gap-2"><span className="truncate font-medium">{t.name}</span><span className="num flex-none text-dim">{ticksLeft(r.endTick, now)}</span></span><Bar value={(now - r.startTick) / Math.max(1, r.endTick - r.startTick)} className="mt-1.5" label="Avanzamento ricerca" /></button><IconBtn icon="close" size={15} label={`Interrompi ${t.name}`} onClick={() => void ask({ title: 'Interrompere la ricerca?', body: `${t.name}: recuperi il 90% delle risorse per la parte non svolta.`, confirm: 'Interrompi', cancel: 'Continua', danger: true }).then((ok) => { if (ok) void cmd({ type: 'cancelResearch', techId: r.techId }); })} /></div>
       : <div key={`free${i}`} className="flex min-h-12 items-center gap-2 bg-panel px-3 text-dim"><Icon name="plus" size={16} />Squadra libera</div>; })}</div>;
 }
 function Detail({ t, me, tick, hours, onStart, onPick }: { t: TechDef; me: NationState; tick: number; hours: number; onStart(): void; onPick(id: string): void }) {
@@ -65,13 +65,13 @@ function Detail({ t, me, tick, hours, onStart, onPick }: { t: TechDef; me: Natio
   const why = st === 'done' ? 'Completata' : st === 'active' ? 'Ricerca in corso' : st === 'locked' ? null : st === 'day' ? `Disponibile dal giorno ${t.minDay}` : full ? 'Nessuna squadra libera' : broke ? 'Mancano risorse' : null;
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-      <div className="min-w-0 flex-1"><div className="flex items-baseline gap-2"><h3 className="text-[1.2rem] leading-tight">{t.name}</h3>{t.unit && <button type="button" className="cond font-semibold text-ally hover:underline" onClick={() => { sfx('open'); useGame.getState().openPanel('units', `type:${t.unit!.type}`); }}>Scheda</button>}</div>
+      <div className="min-w-0 flex-1"><div className="flex items-baseline gap-2"><h3 className="text-[1.2rem] leading-tight">{t.name}</h3>{t.unit && <button type="button" className="cond font-semibold text-ally hover:underline" onClick={() => { useGame.getState().openPanel('units', `type:${t.unit!.type}`); }}>Scheda</button>}</div>
         <p className="mt-0.5 line-clamp-3 leading-snug text-dim">{t.description}</p>
         {t.effects && <p className="mt-0.5 text-good">{Object.entries(t.effects).map(([k, v]) => effectText(k, v)).join(' · ')}</p>}
-        {miss.length > 0 && <p className="mt-0.5 text-dim">Richiede: {miss.map((m, i) => <button key={m} type="button" className="mr-2 text-amber2 hover:underline" onClick={() => { sfx(); onPick(missIds[i]!); }}>{m}</button>)}</p>}
+        {miss.length > 0 && <p className="mt-0.5 text-dim">Richiede: {miss.map((m, i) => <button key={m} type="button" className="mr-2 text-amber2 hover:underline" onClick={() => { onPick(missIds[i]!); }}>{m}</button>)}</p>}
         {st !== 'done' && <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1"><Cost cost={t.cost} stock={me.resources} /><span className="num inline-flex items-center gap-1 text-dim"><Icon name="clock" size={14} />{duration(hours)}</span></div>}
       </div>
-      {st === 'locked' ? null : why ? <span className="cond flex min-h-9 flex-none items-center justify-center text-[1.02rem] font-semibold text-dim sm:w-44">{why}</span> : <Btn variant="primary" icon="research" sound="research" className="flex-none sm:w-44" onClick={onStart}>Avvia ricerca</Btn>}
+      {st === 'locked' ? null : why ? <span className="cond flex min-h-9 flex-none items-center justify-center text-[1.02rem] font-semibold text-dim sm:w-44">{why}</span> : <Btn variant="primary" icon="research" className="flex-none sm:w-44" onClick={onStart}>Avvia ricerca</Btn>}
     </div>
   );
 }

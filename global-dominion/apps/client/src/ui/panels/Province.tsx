@@ -5,7 +5,7 @@ import { mapApi } from '../../map/mapApi.ts';
 import { CATEGORY, LEVEL, RESOURCE, TERRAIN, compact, duration, pct, signed, ticksLeft } from '../lib/format.ts';
 import { useAttitude, useLive } from '../lib/hooks.ts';
 import { buildBlock, buildHours, produceBlock, produceHours, unitLevelOf } from '../lib/rules.ts';
-import { ask, sfx } from '../lib/ui.ts';
+import { ask } from '../lib/ui.ts';
 import { CategorySymbol, Icon } from '../components/Icon.tsx';
 import { Bar, Btn, Cost, Flag, H, IconBtn, NationTag, ResIcon, Row, Tabs, UnitImg, cx } from '../components/kit.tsx';
 import { Panel } from '../components/Panel.tsx';
@@ -42,14 +42,14 @@ function Overview({ st, p, mine, goBuild, goUnits }: { st: ProvinceStatic; p: Pr
     <Row label="Risorsa principale"><span className="inline-flex items-center gap-1.5 font-sans font-medium"><ResIcon r={st.resource} size={16} />{RESOURCE[st.resource].name}</span></Row>
     {st.strategic && <Row label="Posizione strategica"><span className="font-sans font-medium">{st.strategic}</span></Row>}
     {mine && p.morale < 35 && <p className="mt-2 border-l-2 border-hostile bg-hostile/10 px-2 py-1.5 leading-snug text-hostile2">Morale basso: la produzione cala e può scoppiare una rivolta. Lascia una guarnigione in città.</p>}
-    {mine && p.output && <><H>Produzione al giorno</H><div className="grid grid-cols-3 gap-px bg-line/60 ring-1 ring-line/60">{RESOURCE_IDS.filter((r) => p.output![r]).map((r) => <div key={r} className={cx('flex items-center gap-1.5 bg-panel px-2 py-1.5', r === st.resource && 'bg-raise2!')} title={RESOURCE[r].name}><ResIcon r={r} size={17} /><span className="num text-[1.02rem]">{signed(p.output![r]!)}</span></div>)}</div></>}
+    {mine && p.output && <><H>Produzione al giorno</H><div className="grid grid-cols-4 border-l border-t border-line/60">{RESOURCE_IDS.filter((r) => p.output![r]).map((r) => <div key={r} className={cx('flex items-center gap-1.5 border-b border-r border-line/60 px-2 py-1.5', r === st.resource && 'bg-raise2')} title={RESOURCE[r].name}><ResIcon r={r} size={17} /><span className="num text-[1.02rem]">{signed(p.output![r]!)}</span></div>)}</div></>}
     {mine && <Jobs p={p} />}
-    <H right={mine && <button type="button" onClick={() => { sfx(); goBuild(); }} className="cond font-semibold text-amber2 hover:underline">Costruisci</button>}>Edifici</H>
+    <H right={mine && <button type="button" onClick={() => { goBuild(); }} className="cond font-semibold text-amber2 hover:underline">Costruisci</button>}>Edifici</H>
     {p.buildings === undefined ? <p className="text-dim">Nessuna informazione: provincia non osservata.</p> : built.length ? (
       <ul className="flex flex-wrap gap-1.5">{built.map((b) => <li key={b} className="flex items-center gap-1.5 border border-line bg-raise px-2 py-1" title={BUILDINGS[b].effects[(p.buildings![b] ?? 1) - 1]}><Icon name={b} size={18} className="text-dim" /><span>{BUILDINGS[b].name}</span><span className="num text-amber2">{LEVEL[p.buildings![b]!]}</span></li>)}</ul>
     ) : <p className="text-dim">Nessun edificio militare o industriale.</p>}
     {!!p.buildingDamage && p.buildingDamage > 0.01 && <Row label="Danni alle strutture" className="mt-2"><span className="flex items-center gap-2 text-hostile2"><Bar value={p.buildingDamage} tone="hostile" className="w-20" />{pct(p.buildingDamage * 100)}</span></Row>}
-    <H right={mine && st.isCity && <button type="button" onClick={() => { sfx(); goUnits(); }} className="cond font-semibold text-amber2 hover:underline">Mobilita</button>}>{mine ? 'Forze presenti' : 'Forze avvistate'}</H>
+    <H right={mine && st.isCity && <button type="button" onClick={() => { goUnits(); }} className="cond font-semibold text-amber2 hover:underline">Mobilita</button>}>{mine ? 'Forze presenti' : 'Forze avvistate'}</H>
     {here.length ? <ul className="-mx-3">{here.map((a) => <ArmyRow key={a.id} a={a} />)}</ul> : <p className="text-dim">{mine ? 'Nessuna guarnigione.' : p.visible ? 'Nessuna unità in vista.' : 'Provincia fuori dal raggio di osservazione.'}</p>}
     {!mine && <div className="mt-4"><Btn icon="diplomacy" className="w-full" onClick={() => useGame.getState().openPanel('nation', p.owner)}>Apri diplomazia</Btn></div>}
   </>;
@@ -82,7 +82,7 @@ function Build({ st, p }: { st: ProvinceStatic; p: ProvinceView }) {
           <p className="mt-0.5 text-[0.84rem] leading-snug text-dim">{max ? d.effects[lv - 1] : <><span className="text-text">Livello {LEVEL[next]}:</span> {d.effects[next - 1]}</>}</p>
           {cost && <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1"><Cost cost={cost} stock={me?.resources} /><span className="num inline-flex items-center gap-1 text-dim"><Icon name="clock" size={14} />{duration(buildHours(me, p, b, next))}</span></div>}
         </div>
-        <div className="flex w-22 flex-none flex-col items-stretch justify-center">{max ? <span className="text-center text-[0.84rem] text-dim">Livello massimo</span> : block ? <span className="text-center text-[0.84rem] leading-tight text-dim">{block}</span> : <Btn variant={broke ? 'default' : 'primary'} disabled={broke} sound="construction" onClick={() => void cmd({ type: 'build', provinceId: p.id, building: b })}>{broke ? 'Mancano risorse' : lv ? 'Potenzia' : 'Costruisci'}</Btn>}</div>
+        <div className="flex w-22 flex-none flex-col items-stretch justify-center">{max ? <span className="text-center text-[0.84rem] text-dim">Livello massimo</span> : block ? <span className="text-center text-[0.84rem] leading-tight text-dim">{block}</span> : <Btn variant={broke ? 'default' : 'primary'} disabled={broke} onClick={() => void cmd({ type: 'build', provinceId: p.id, building: b })}>{broke ? 'Mancano risorse' : lv ? 'Potenzia' : 'Costruisci'}</Btn>}</div>
       </li>;
     })}</ul>
   </>;
@@ -95,17 +95,17 @@ function Mobilize({ st, p }: { st: ProvinceStatic; p: ProvinceView }) {
   return <>
     <Jobs p={p} />
     <div className="noscroll sticky top-0 z-10 -mx-3 flex gap-1 border-b border-line bg-panel px-3 py-2" role="group" aria-label="Filtra per categoria">
-      {(['all', ...cats] as const).map((c) => <button key={c} type="button" aria-pressed={cat === c} onClick={() => { sfx(); setCat(c); }} className={cx('cond flex min-h-8 flex-none items-center gap-1.5 border px-2 text-[0.98rem] font-semibold pointer-coarse:min-h-10', cat === c ? 'border-amber bg-amber/15 text-amber2' : 'border-line text-dim hover:text-text')}>{c !== 'all' && <CategorySymbol category={c} width={20} />}{c === 'all' ? 'Tutte' : CATEGORY[c]}</button>)}
+      {(['all', ...cats] as const).map((c) => <button key={c} type="button" aria-pressed={cat === c} onClick={() => { setCat(c); }} className={cx('cond flex min-h-8 flex-none items-center gap-1.5 border px-2 text-[0.98rem] font-semibold pointer-coarse:min-h-10', cat === c ? 'border-amber bg-amber/15 text-amber2' : 'border-line text-dim hover:text-text')}>{c !== 'all' && <CategorySymbol category={c} width={20} />}{c === 'all' ? 'Tutte' : CATEGORY[c]}</button>)}
     </div>
     <ul className="-mx-3 divide-y divide-line/70">{shown.map(({ t, block }) => {
       const u = UNITS[t], lv = Math.max(1, unitLevelOf(me, t)), cost = unitCost(t, lv), broke = !!me && RESOURCE_IDS.some((r) => (cost[r] ?? 0) > me.resources[r]), model = me ? unitStats(t, lv).model[me.doctrine] : u.name;
       return <li key={t} className={cx('flex gap-2.5 px-3 py-2', block && 'opacity-75')}>
-        <button type="button" aria-label={`Scheda di ${u.name}`} onClick={() => { sfx('open'); openPanel('units', `type:${t}`); }} className="relative flex-none self-start border border-line hover:border-line2"><UnitImg type={t} className={cx('w-24', block && 'grayscale-[0.5]')} /><CategorySymbol category={u.category} width={18} className="absolute bottom-0.5 left-0.5 bg-ink/75 text-dim" /></button>
+        <button type="button" aria-label={`Scheda di ${u.name}`} onClick={() => { openPanel('units', `type:${t}`); }} className="relative flex-none self-start border border-line hover:border-line2"><UnitImg type={t} className={cx('w-24', block && 'grayscale-[0.5]')} /><CategorySymbol category={u.category} width={18} className="absolute bottom-0.5 left-0.5 bg-ink/75 text-dim" /></button>
         <div className="min-w-0 flex-1"><div className="cond truncate text-[1.1rem] font-semibold leading-tight">{u.name}</div><div className="truncate text-[0.82rem] leading-tight text-dim">{model !== u.name ? model : CATEGORY[u.category]} · liv. {LEVEL[lv]}</div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5"><Cost cost={cost} stock={me?.resources} className="gap-x-2!" /><span className="num inline-flex items-center gap-1 text-dim"><Icon name="clock" size={14} />{duration(produceHours(me, p, t))}</span></div></div>
         <div className="flex w-20 flex-none flex-col items-stretch justify-center">{block
-          ? block === 'Da ricercare' ? <button type="button" className="cond text-center font-semibold leading-tight text-ally hover:underline" onClick={() => { sfx('open'); openPanel('research', `unit:${t}:1`); }}>Da ricercare</button> : <span className="text-center text-[0.82rem] leading-tight text-dim">{block}</span>
-          : <Btn variant={broke && !busy ? 'default' : 'primary'} disabled={full || (broke && !busy)} sound="production" className="px-1!" onClick={() => void cmd({ type: 'produce', provinceId: p.id, unit: t })}>{full ? 'Coda piena' : busy ? 'In coda' : broke ? 'Mancano risorse' : 'Mobilita'}</Btn>}</div>
+          ? block === 'Da ricercare' ? <button type="button" className="cond text-center font-semibold leading-tight text-ally hover:underline" onClick={() => { openPanel('research', `unit:${t}:1`); }}>Da ricercare</button> : <span className="text-center text-[0.82rem] leading-tight text-dim">{block}</span>
+          : <Btn variant={broke && !busy ? 'default' : 'primary'} disabled={full || (broke && !busy)} className="px-1!" onClick={() => void cmd({ type: 'produce', provinceId: p.id, unit: t })}>{full ? 'Coda piena' : busy ? 'Accoda' : broke ? 'Mancano risorse' : 'Mobilita'}</Btn>}</div>
       </li>;
     })}</ul>
   </>;

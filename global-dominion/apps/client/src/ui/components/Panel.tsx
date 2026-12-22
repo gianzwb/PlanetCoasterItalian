@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useLayout } from '../lib/hooks.ts';
-import { sfx } from '../lib/ui.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { cx } from './kit.tsx';
 
@@ -18,7 +17,7 @@ type Snap = 'peek' | 'half' | 'full';
 export function Panel(p: PanelProps) {
   const layout = useLayout(), [snap, setSnap] = useState<Snap>(p.sheet ?? 'half'), [drag, setDrag] = useState(0), start = useRef<{ y: number; t: number } | null>(null), box = useRef<HTMLElement>(null);
   useEffect(() => { setSnap(p.sheet ?? 'half'); }, [p.label, p.sheet]);
-  const close = () => { sfx('close'); p.onClose(); };
+  const close = () => { p.onClose(); };
   const down = (e: PointerEvent) => { if (layout !== 'sheet' || (e.target as HTMLElement).closest('button,input')) return; start.current = { y: e.clientY, t: performance.now() }; e.currentTarget.setPointerCapture(e.pointerId); };
   const move = (e: PointerEvent) => { if (start.current) setDrag(e.clientY - start.current.y); };
   const up = (e: PointerEvent) => {
@@ -37,7 +36,7 @@ export function Panel(p: PanelProps) {
       className={cx('plate pointer-events-auto absolute flex flex-col', isSheet ? 'a-up inset-x-0 bottom-0 border-x-0 border-b-0' : p.side === 'right' ? 'a-right right-0 max-h-full border-r-0' : 'a-left left-0 max-h-full border-l-0', !isSheet && 'top-0', isSheet && !drag && 'transition-[height] duration-150')} style={{ ...style, borderTop: `2px solid ${p.accent ?? 'var(--color-line2)'}` }}>
       <header className={cx('relative flex min-h-12 flex-none items-center gap-2 border-b border-line bg-raise/60 pl-3 pr-1', isSheet && 'touch-none pt-2')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { start.current = null; setDrag(0); }}>
         {isSheet && <span className="absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-line2" aria-hidden />}
-        {p.onBack && <button type="button" className="icon-btn -ml-2" aria-label="Indietro" onClick={() => { sfx(); p.onBack!(); }}><Icon name="back" /></button>}
+        {p.onBack && <button type="button" className="icon-btn -ml-2" aria-label="Indietro" onClick={() => { p.onBack!(); }}><Icon name="back" /></button>}
         {p.lead ?? (p.icon && <Icon name={p.icon} size={20} className="text-dim" />)}
         <div className="min-w-0 flex-1 py-1"><h2 className="truncate text-[1.25rem] leading-tight">{p.title}</h2>{p.sub && <div className="truncate text-[0.82rem] leading-tight text-dim">{p.sub}</div>}</div>
         {p.actions}

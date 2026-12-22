@@ -9,12 +9,12 @@ export { AUDIO_CHANNELS, SOUND_IDS, type AudioChannel, type SoundId };
 
 /** Canale, volume relativo, intervallo minimo tra due ripetizioni (ms) e precedenza quando le voci sono troppe. */
 export const MIX: Record<SoundId, readonly [channel: 'effects' | 'interface', gain: number, gap: number, priority: number]> = {
-  click: ['interface', 0.8, 40, 1], open: ['interface', 1, 90, 1], close: ['interface', 1, 90, 1], error: ['interface', 0.9, 250, 2],
-  notify: ['interface', 0.9, 700, 2], cash: ['interface', 0.9, 200, 2], newspaper: ['interface', 0.9, 3000, 2],
+  click: ['interface', 2.2, 40, 1], open: ['interface', 2.2, 90, 1], close: ['interface', 2.4, 90, 1], error: ['interface', 0.9, 250, 2],
+  notify: ['interface', 0.9, 700, 2], cash: ['interface', 1.4, 200, 2], newspaper: ['interface', 0.9, 3000, 2],
   select_infantry: ['interface', 0.75, 250, 1], select_armor: ['interface', 0.75, 250, 1], select_air: ['interface', 0.75, 250, 1], select_navy: ['interface', 0.75, 250, 1],
-  select_province: ['interface', 0.9, 90, 1], order_move: ['interface', 0.9, 150, 2], order_attack: ['interface', 0.8, 400, 2],
+  select_province: ['interface', 2, 90, 1], order_move: ['interface', 0.9, 150, 2], order_attack: ['interface', 0.8, 400, 2],
   battle: ['effects', 0.6, 2500, 1], artillery: ['effects', 0.6, 1500, 1], airstrike: ['effects', 0.6, 3000, 2], explosion: ['effects', 0.6, 900, 2],
-  captured: ['effects', 0.85, 2500, 3], lost: ['effects', 0.85, 2500, 3], warning: ['effects', 0.7, 2500, 3],
+  captured: ['effects', 0.85, 2500, 3], lost: ['effects', 0.85, 2500, 3], warning: ['effects', 1.1, 2500, 3],
   research: ['effects', 0.9, 1500, 2], production: ['effects', 0.8, 1500, 1], construction: ['effects', 0.8, 1500, 1],
   war: ['effects', 0.8, 6000, 4], peace: ['effects', 1, 4000, 4], victory: ['effects', 0.9, 8000, 5], defeat: ['effects', 0.9, 8000, 5],
 };

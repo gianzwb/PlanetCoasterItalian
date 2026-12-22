@@ -3,6 +3,7 @@ import gzip, pickle, unicodedata
 from collections import defaultdict
 import numpy as np
 import shapely
+from PIL import Image
 from shapely.geometry import shape, Point, LineString, MultiPolygon, mapping, box
 from shapely.ops import linemerge, unary_union
 from shapely.strtree import STRtree
@@ -122,7 +123,7 @@ def build():
     riv = [(shape(f['geometry']), f['properties']) for f in load_ne('ne_10m_rivers_lake_centerlines') if f['geometry']]
     lo, hi = [], []
     for g, p in [(g, p) for g, p in riv if not g.is_empty]:
-        r = int(p['scalerank'] or 0); nm = sent(p.get('name_it') or p.get('name') or '')
+        r = int(p['scalerank'] or 0); nm = RIVER_IT.get(p.get('name_en')) or RIVER_IT.get(p.get('name')) or sent(p.get('name') or ''); nm = '' if '?' in nm else ' '.join(nm.split())
         (lo if r <= 5 else hi).append(feat(g.simplify(.012 if r <= 5 else .006), r=r, name=nm))
     write('rivers.geojson', fc(lo)); write('rivers-hi.geojson', fc(hi))
 
@@ -137,15 +138,13 @@ def build():
     t = np.where((t == 2) & (gr < 12), np.where(gr < -6, 4, 0), t)  # colline: secondo la vegetazione
     H, Wd = GH // f, GW // f
     dens = {k: ndi.gaussian_filter(((t == k) & ok).reshape(H, f, Wd, f).mean((1, 3)).astype(np.float32), 1.6) for k in (0, 1, 2, 3, 4, 5, 6)}
-    dens[1] += dens.pop(2); keys = list(dens); arg = np.array(keys)[np.argmax(np.stack([dens[k] for k in keys]), 0)]
-    solid = ok.reshape(H, f, Wd, f).mean((1, 3)) > .2; arg = np.where(solid, arg, 255).astype(np.uint8)
-    arg[int(145 * H / 180):] = 255
-    cov = defaultdict(list)
-    arg = rasterio.features.sieve(arg, 14)
-    for g, v in rasterio.features.shapes(arg, mask=arg != 255, transform=from_origin(-180, 90, f / RES, f / RES)): cov[int(v)].append(shape(g))
-    fl = [(k, g) for k, l in cov.items() for g in l]
-    sm = shapely.coverage_simplify([g for _, g in fl], .16)
-    write('cover.geojson', fc([feat(g, 2, k=lab[k]) for (k, _), g in zip(fl, sm) if not g.is_empty and k in (0, 1, 3, 4, 5)]))
+    # tre canali (campi, alberi, sabbia) in un'immagine piccola: il resto è roccia. La costa resta alle tessere.
+    ch = [dens[0], dens[1] + dens[2] + dens[5], dens[4]]
+    tot = sum(dens.values()) + 1e-3
+    im = np.stack([ndi.zoom(np.where(tot > .02, c / tot, 0), .5, order=1) for c in ch], -1)
+    im = np.stack([ndi.grey_dilation(im[..., i], (5, 5)) for i in range(3)], -1)
+    Image.fromarray((np.clip(im, 0, 1) * 255).astype(np.uint8)).save(GEO / 'cover.webp', quality=82, method=6)
+    print('  cover.webp', im.shape, (GEO / 'cover.webp').stat().st_size)
 
     # ── strade secondarie: solo quelle lontane dagli assi del grafo (già disegnati dal client) ──
     nav = [LineString(e['geom']) for e in W['nav']['edges'] if e['mode'] == 'land' and max(abs(a[0] - b[0]) for a, b in zip(e['geom'], e['geom'][1:])) < 180]
@@ -223,7 +222,7 @@ def build():
         p = f['properties']
         if p['featurecla'] == 'mountain' and p['scalerank'] <= 7: lab.append({'type': 'Feature', 'properties': {'k': 'peak', 'name': sent(p['name_it'] or p['name']), 'e': int(p['elevation']), 'r': p['scalerank']}, 'geometry': {'type': 'Point', 'coordinates': rnd(f['geometry']['coordinates'])}})
     write('labels.geojson', fc(lab))
-    for old in ('strade',): (GEO / old).unlink(missing_ok=True)
+    for old in ('cover.geojson',): (GEO / old).unlink(missing_ok=True)
 
 
 if __name__ == '__main__': build()

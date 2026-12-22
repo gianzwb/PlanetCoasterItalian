@@ -8,10 +8,10 @@ import { handleMapClick, handleMapHover, type MapHit } from '../game/interaction
 import { useGame, type GameStore } from '../game/store.ts';
 import { attachUnitLayer, type UnitLayer } from './units/index.ts';
 import { Fog } from './fog.ts';
-import { ProvinceLocator, cityFC, decode, navRoads, outline, provinceLabelFC, type Geometry, type Topology } from './geometry.ts';
+import { ProvinceLocator, cityFC, decode, navRoads, outline, provinceLabelFC, smooth, type Geometry, type Topology } from './geometry.ts';
 import { addImages } from './images.ts';
-import { bindHighlight, emitMenuNationPick, mapApi } from './mapApi.ts';
-import { EMPTY, FOG_LAYER, TILE_PROTOCOL, WORLD_BASE, buildStyle } from './style.ts';
+import { bindHighlight, detachCamera, emitMenuNationPick, mapApi, replayCamera } from './mapApi.ts';
+import { CLOSE_PROTOCOL, EMPTY, FOG_LAYER, TILE_PROTOCOL, WORLD_BASE, buildStyle } from './style.ts';
 import './map.css';
 
 setWorkerUrl(new URL(workerUrl, document.baseURI).href);
@@ -22,26 +22,61 @@ const json = async <T,>(name: string): Promise<T> => {
   return r.json() as Promise<T>;
 };
 
-/** Tessere di dettaglio: esistono solo dove servono; altrove si restituisce un pixel trasparente e resta visibile il livello base. */
+/** Tessere dipinte. Il livello 6 esiste solo dove serve; altrove si restituisce un pixel trasparente e resta visibile il livello base. */
 let detailIndex: Promise<Set<string>> | null = null;
-const BLANK = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+const blank = () => createImageBitmap(new ImageData(1, 1));
+const loadIndex = () => json<{ tiles: string[] }>('tiles/index.json').then((t) => new Set(t.tiles));
 let protocolReady = false;
 function registerTiles(): void {
   if (protocolReady) return;
   protocolReady = true;
+  registerClose();
   addProtocol(TILE_PROTOCOL, async (req, abort) => {
-    detailIndex ??= json<{ tiles: string[] }>('tiles/index.json').then((t) => new Set(t.tiles));
+    detailIndex ??= loadIndex();
     const [z, x, y] = req.url.slice(TILE_PROTOCOL.length + 3).split('/');
-    if (!(await detailIndex).has(`${x}/${y}`)) return { data: BLANK.slice().buffer };
+    if (Number(z) > 5 && !(await detailIndex).has(`${x}/${y}`)) return { data: await blank() };
     const r = await fetch(`${WORLD_BASE}tiles/${z}/${x}/${y}.webp`, { signal: abort.signal });
-    return { data: r.ok ? await r.arrayBuffer() : BLANK.slice().buffer };
+    return { data: r.ok ? await r.arrayBuffer() : await blank() };
+  });
+}
+
+/** Il dettaglio ravvicinato nasce in un worker dedicato, così lo scorrimento resta fluido. */
+let closeWorker: Worker | null = null, closeSeq = 0;
+const closeJobs = new Map<number, (b: ImageBitmap | null) => void>();
+/** Le tessere sorgente si leggono qui e non nel worker: la build impacchettata le serve sostituendo window.fetch. */
+const sources = new Map<string, Promise<Blob>>();
+function sourceTile(key: string): Promise<Blob> {
+  let s = sources.get(key);
+  if (s) sources.delete(key);
+  else { s = fetch(`${WORLD_BASE}tiles/${key}.webp`).then((r) => { if (!r.ok) throw new Error(`Tessera ${key}: ${r.status}`); return r.blob(); }); s.catch(() => sources.delete(key)); }
+  sources.set(key, s);
+  if (sources.size > 32) sources.delete(sources.keys().next().value!);
+  return s;
+}
+function registerClose(): void {
+  addProtocol(CLOSE_PROTOCOL, async (req, abort) => {
+    detailIndex ??= loadIndex();
+    const [z, x, y, dense] = req.url.slice(CLOSE_PROTOCOL.length + 3).split('/').map(Number) as [number, number, number, number];
+    const src = (await detailIndex).has(`${x >> (z - 6)}/${y >> (z - 6)}`) ? 6 : 5, key = `${src}/${x >> (z - src)}/${y >> (z - src)}`;
+    const blob = await sourceTile(key);
+    if (abort.signal.aborted) throw new DOMException('Annullato', 'AbortError');
+    if (!closeWorker) {
+      closeWorker = new Worker(new URL('./close.worker.ts', import.meta.url), { type: 'module' });
+      closeWorker.onmessage = (e: MessageEvent<{ id: number; image: ImageBitmap | null }>) => { closeJobs.get(e.data.id)?.(e.data.image); closeJobs.delete(e.data.id); };
+    }
+    const id = ++closeSeq, w = closeWorker;
+    const image = await new Promise<ImageBitmap | null>((ok, no) => {
+      closeJobs.set(id, ok); w.postMessage({ id, z, x, y, dense, src, key, blob, base: WORLD_BASE });
+      abort.signal.addEventListener('abort', () => { w.postMessage({ cancel: id }); closeJobs.delete(id); no(new DOMException('Annullato', 'AbortError')); });
+    });
+    return { data: image ?? await blank() };
   });
 }
 
 /** Dati caricati solo quando ci si avvicina. */
-const LAZY: { zoom: number; source: string; file: string }[] = [
-  { zoom: 2.6, source: 'lakes', file: 'lakes' }, { zoom: 3.2, source: 'rivers', file: 'rivers' }, { zoom: 4.8, source: 'urban', file: 'urban' }, { zoom: 5.4, source: 'rivers-hi', file: 'rivers-hi' },
-  { zoom: 5.8, source: 'places', file: 'places' }, { zoom: 6, source: 'roads', file: 'roads' }, { zoom: 6.2, source: 'cover', file: 'cover' }, { zoom: 6.6, source: 'rails', file: 'rails' },
+const LAZY: { zoom: number; source: string; file: string; smooth?: number }[] = [
+  { zoom: 2.6, source: 'lakes', file: 'lakes' }, { zoom: 3.2, source: 'rivers', file: 'rivers' }, { zoom: 4.8, source: 'urban', file: 'urban' }, { zoom: 5.4, source: 'rivers-hi', file: 'rivers-hi', smooth: 1 },
+  { zoom: 5.8, source: 'places', file: 'places' }, { zoom: 6, source: 'roads', file: 'roads', smooth: 2 }, { zoom: 6.6, source: 'rails', file: 'rails' },
 ];
 const MAX_ZOOM = 10, LAT_TOP = 81, LAT_BOTTOM = -57;
 const mercY = (lat: number) => .5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
@@ -96,7 +131,6 @@ class MapController {
     m.scrollZoom.setWheelZoomRate(1 / 320);
     m.on('error', (e) => { if (!this.dead) console.error('[mappa]', e.error?.message ?? e); });
     m.once('load', () => { void this.setup(); });
-    this.bindApi();
     this.bindInput();
   }
 
@@ -131,8 +165,9 @@ class MapController {
       m.addSource('fog', this.fog.source()); m.addLayer(FOG_LAYER, 'coast');
       this.units = attachUnitLayer(m, this.el);
       this.off.push(useGame.subscribe((s, p) => this.sync(s, p)));
-      this.sync(useGame.getState(), null);
       bindHighlight((id) => { this.highlight = id; this.paintHighlight(); });
+      this.sync(useGame.getState(), null);
+      this.bindApi();
       m.on('zoom', () => this.lazy()); this.lazy();
       m.on('moveend', () => this.sea()); this.sea();
       this.foldAttribution();
@@ -159,28 +194,60 @@ class MapController {
   private useGeometry(g: Geometry): void {
     const m = this.map;
     this.geom = g; this.locate = new ProvinceLocator(g);
-    m.removeFeatureState({ source: 'prov' }); m.removeFeatureState({ source: 'borders' });
-    this.painted = []; this.arcState = []; this.hovered = -1;
+    this.arcState = [];
     this.src('prov').setData(g.provinceFC); this.src('borders').setData(g.borderFC);
     this.paint(useGame.getState()); this.paintSelection(useGame.getState()); this.paintHighlight();
+  }
+
+  /** Passa alle geometrie fini a piccoli passi e solo a mappa ferma, per non interrompere lo scorrimento. */
+  private async refine(t: Topology): Promise<void> {
+    const m = this.map;
+    const rest = () => new Promise<boolean>((ok) => {
+      const go = (): void => { if (this.dead) ok(false); else if (m.isMoving()) setTimeout(go, 120); else setTimeout(() => ok(!this.dead), 30); };
+      go();
+    });
+    if (!(await rest())) return;
+    const g = decode(t, 100000);
+    if (!(await rest())) return;
+    const locate = new ProvinceLocator(g);
+    this.src('prov').setData(g.provinceFC);
+    if (!(await rest())) return;
+    this.src('borders').setData(g.borderFC);
+    this.geom = g; this.locate = locate; this.arcState = [];
+    this.paint(useGame.getState());
+    if (!(await rest())) return;
+    this.paintSelection(useGame.getState()); this.paintHighlight();
   }
 
   /** Carica i dati di dettaglio quando la scala li richiede. */
   private lazy(): void {
     const z = this.map.getZoom();
-    for (const l of LAZY) if (z >= l.zoom && !this.loaded.has(l.source)) { this.loaded.add(l.source); this.src(l.source).setData(`${WORLD_BASE}geo/${l.file}.geojson`); }
+    for (const l of LAZY) if (z >= l.zoom && !this.loaded.has(l.source)) { this.loaded.add(l.source); void this.fill(l.source, l.file, l.smooth); }
     if (z >= 5.2 && !this.hiPending) {
       this.hiPending = true;
-      void json<Topology>('geo/topology-hi.json').then((t) => { if (!this.dead) this.useGeometry(decode(t)); }).catch((e: unknown) => { this.hiPending = false; console.error('[mappa]', e); });
+      void json<Topology>('geo/topology-hi.json').then((t) => { return this.refine(t); }).catch((e: unknown) => { this.hiPending = false; console.error('[mappa]', e); });
     }
+  }
+
+  private async fill(source: string, file: string, times = 0): Promise<void> {
+    if (!times) { this.src(source).setData(`${WORLD_BASE}geo/${file}.geojson`); return; }
+    try {
+      const fc = await json<GeoJSON.FeatureCollection>(`geo/${file}.geojson`); if (this.dead) return;
+      for (const f of fc.features) {
+        const g = f.geometry;
+        if (g.type === 'LineString') g.coordinates = smooth(g.coordinates as LngLat[], times); else if (g.type === 'MultiLineString') g.coordinates = g.coordinates.map((l) => smooth(l as LngLat[], times));
+      }
+      this.src(source).setData(fc);
+    } catch (e) { this.loaded.delete(source); console.error('[mappa]', e); }
   }
 
   /* ── stato di gioco → mappa ── */
   private sync(s: GameStore, p: GameStore | null): void {
     if (!p || s.provinces !== p.provinces || s.phase !== p.phase || s.relations !== p.relations || s.coalitions !== p.coalitions || s.playerNationId !== p.playerNationId) {
       if (!p || s.phase !== p.phase || s.playerNationId !== p.playerNationId) { this.painted = []; }
-      this.paint(s); this.buildings(s);
+      this.paint(s);
     }
+    if (!p || s.provinces !== p.provinces || s.phase !== p.phase) this.buildings(s);
     if (!p || s.selectedProvinceId !== p.selectedProvinceId) this.paintSelection(s);
     if (!p || s.nations !== p.nations || s.phase !== p.phase) this.nationLabels(s);
     if (this.fog && (!p || s.vision !== p.vision || s.provinces !== p.provinces || s.phase !== p.phase || s.coalitions !== p.coalitions)) {
@@ -188,10 +255,16 @@ class MapController {
       if (!p || on !== (p.phase === 'playing' && p.playerNationId !== null)) this.fog.show(on);
       if (on) { const f = this.friends(s); const l: number[] = []; this.owners.forEach((o, i) => { if (f.has(o)) l.push(i); }); this.fog.update(l, s.vision); }
     }
-    if (p && s.phase === 'playing' && (p.phase !== 'playing' || s.playerNationId !== p.playerNationId) && s.playerNationId) {
+    if (s.phase === 'playing' && (p?.phase !== 'playing' || s.playerNationId !== p.playerNationId) && s.playerNationId) {
       bindHighlight(null); this.highlight = null; this.paintHighlight();
-      const n = s.nationById[s.playerNationId]; if (n) mapApi.fitBounds(n.bbox);
+      this.goHome(s, p === null);
     } else if (p && s.phase === 'menu' && p.phase === 'playing') bindHighlight((id) => { this.highlight = id; this.paintHighlight(); });
+  }
+  /** Nuova partita o caricamento: la vista va sulla capitale, a una scala adatta all'estensione della nazione. */
+  private goHome(s: GameStore, now: boolean): void {
+    const n = s.nationById[s.playerNationId!], c = n && s.provinceById[n.capitalProvinceId]; if (!n || !c) return;
+    const span = Math.max(n.bbox[3] - n.bbox[1], (n.bbox[2] - n.bbox[0]) * .6, 1), zoom = Math.min(5.8, Math.max(4.2, Math.log2(((this.el.clientHeight - 150) * 360) / (512 * span)) - .4));
+    if (now) this.map.jumpTo({ center: c.center, zoom }); else this.map.flyTo({ center: this.nearest(c.center), zoom, duration: 1400 });
   }
   private friends(s: GameStore): Set<NationId> {
     const me = s.playerNationId; const out = new Set<NationId>();
@@ -226,9 +299,9 @@ class MapController {
       const st = nation ? `n${l}${r}${war ? 1 : 0}${own(l) ? 1 : 0}${own(r) ? 1 : 0}` : r === null ? `c${l}${own(l) ? 1 : 0}` : '';
       if (this.arcState[i] === st || (st === '' && this.arcState[i] === undefined)) return;
       this.arcState[i] = st;
-      m.setFeatureState({ source: 'borders', id: i }, {
+      m.setFeatureState({ source: 'borders', id: g.idBase + i }, {
         k: nation ? 1 : 0, w: war ? 1 : 0, l: this.colors[l] ?? '#888888', r: r ? this.colors[r] ?? '#888888' : '#000000',
-        gl: nation ? (own(l) ? 1 : .8) : r === null ? (own(l) ? .6 : .2) : 0, gr: nation ? (own(r) ? 1 : .8) : 0,
+        gl: nation ? (own(l) ? 1 : .8) : r === null ? (own(l) ? .6 : .18) : 0, gr: nation ? (own(r) ? 1 : .8) : 0,
       });
     });
   }
@@ -238,7 +311,7 @@ class MapController {
     if (s.phase === 'playing') for (const p of this.world.provinces) {
       const b = s.provinces[p.id]?.buildings; if (!b) continue;
       const ids = (['industry', 'army_base', 'air_base', 'naval_base', 'recruiting_office', 'research_lab', 'hospital', 'bunker'] as const).filter((k) => (b[k] ?? 0) > 0);
-      ids.forEach((k, i) => f.push({ type: 'Feature', properties: { icon: `b-${k}`, off: [(i - (ids.length - 1) / 2) * 19, 46] }, geometry: { type: 'Point', coordinates: p.center } }));
+      ids.forEach((k, i) => f.push({ type: 'Feature', properties: { icon: `b-${k}`, off: [(i - (ids.length - 1) / 2) * 19, 45] }, geometry: { type: 'Point', coordinates: p.center } }));
     }
     const key = JSON.stringify(f.map((x) => [x.properties, (x.geometry as GeoJSON.Point).coordinates]));
     if (key !== this.bldKey) { this.bldKey = key; this.src('buildings').setData({ type: 'FeatureCollection', features: f }); }
@@ -250,7 +323,7 @@ class MapController {
     if (key === this.deadKey) return;
     if (this.deadKey === null) this.baseFilter = this.map.getFilter('nation-name') as unknown[];
     this.deadKey = key;
-    this.map.setFilter('nation-name', (dead.length ? [...this.baseFilter, ['!', ['in', ['get', 'id'], ['literal', dead]]]] : this.baseFilter) as never);
+    for (const l of ['nation-name', 'nation-name-near']) this.map.setFilter(l, (dead.length ? [...this.baseFilter, ['!', ['in', ['get', 'id'], ['literal', dead]]]] : this.baseFilter) as never);
   }
   private deadKey: string | null = null;
   private baseFilter: unknown[] = [];
@@ -323,6 +396,7 @@ class MapController {
       m.fitBounds([[cx - half, s], [cx + half, n]], { padding: { top: 70, bottom: 80, left: wide ? 60 : 20, right: wide ? 60 : 20 }, maxZoom: 6, duration: 1200 });
     };
     mapApi.zoomBy = (d) => { m.zoomTo(m.getZoom() + d, { duration: 260 }); };
+    replayCamera();
   }
   private nearest(p: LngLat): [number, number] { const c = this.map.getCenter().lng; return [p[0] + 360 * Math.round((c - p[0]) / 360), p[1]]; }
   /** Quota di mare nell'intorno del centro della vista, per l'ambiente sonoro. */
@@ -339,7 +413,7 @@ class MapController {
     for (const f of this.off) f();
     if (this.frame) cancelAnimationFrame(this.frame);
     this.fog?.destroy(); this.units?.destroy();
-    mapApi.flyTo = mapApi.fitBounds = mapApi.zoomBy = () => {};
+    detachCamera();
     this.map.remove();
   }
 }

@@ -13,13 +13,15 @@ export interface Topology {
 type Ring = LngLat[];
 export interface Geometry {
   topo: Topology;
+  idBase: number;
   arcs: LngLat[][];
   polygons: Ring[][][]; // provincia → poligoni → anelli
   provinceFC: GeoJSON.FeatureCollection;
   borderFC: GeoJSON.FeatureCollection;
 }
 
-export function decode(topo: Topology): Geometry {
+/** idBase distingue gli archi delle due risoluzioni: gli stati già assegnati non passano agli archi sbagliati. */
+export function decode(topo: Topology, idBase = 0): Geometry {
   const q = topo.q;
   const arcs = topo.arcs.map((a) => {
     const out: LngLat[] = [[a[0]! / q, a[1]! / q]];
@@ -45,9 +47,9 @@ export function decode(topo: Topology): Geometry {
   const borderFC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
   arcs.forEach((coordinates, id) => {
     if (coordinates.every((c) => Math.abs(c[0]) >= lim)) return; // taglio artificiale sull'antimeridiano
-    borderFC.features.push({ type: 'Feature', id, properties: { c: topo.sides[id]![1] < 0 ? 1 : 0 }, geometry: { type: 'LineString', coordinates } });
+    borderFC.features.push({ type: 'Feature', id: idBase + id, properties: { c: topo.sides[id]![1] < 0 ? 1 : 0 }, geometry: { type: 'LineString', coordinates } });
   });
-  return { topo, arcs, polygons, provinceFC, borderFC };
+  return { topo, idBase, arcs, polygons, provinceFC, borderFC };
 }
 
 /** Contorno delle province indicate: gli archi che hanno una sola delle due facce nell'insieme. */
@@ -95,12 +97,25 @@ const unwrap = (g: readonly LngLat[]): LngLat[] => {
   let prev = g[0]![0];
   return g.map(([x, y]) => { while (x - prev > 180) x -= 360; while (x - prev < -180) x += 360; prev = x; return [x, y] as LngLat; });
 };
+/** Smussa gli angoli (Chaikin) lasciando fissi gli estremi, dove le vie si congiungono. */
+export function smooth(l: LngLat[], times: number): LngLat[] {
+  for (; times > 0 && l.length > 2; times--) {
+    const o: LngLat[] = [l[0]!];
+    for (let i = 0; i < l.length - 1; i++) {
+      const a = l[i]!, b = l[i + 1]!;
+      if (i > 0) o.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25]);
+      if (i < l.length - 2) o.push([a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]);
+    }
+    o.push(l[l.length - 1]!); l = o;
+  }
+  return l;
+}
 /** Le strade principali sono gli archi terrestri del grafo: ciò che si vede è ciò che le armate percorrono. */
 export function navRoads(w: WorldData): GeoJSON.FeatureCollection {
   return {
     type: 'FeatureCollection',
     features: w.nav.edges.filter((e) => e.mode !== 'sea').map((e) => ({
-      type: 'Feature', properties: { r: e.mode === 'port' ? 1 : e.road }, geometry: { type: 'LineString', coordinates: unwrap(e.geom) },
+      type: 'Feature', properties: { r: e.mode === 'port' ? 1 : e.road }, geometry: { type: 'LineString', coordinates: smooth(unwrap(e.geom), 2) },
     })),
   };
 }
@@ -113,7 +128,7 @@ export function cityFC(w: WorldData): GeoJSON.FeatureCollection {
       properties: {
         name: p.cityName, prov: p.name, t: p.cityTier, cap: p.isCapital ? 1 : 0, icon: p.isCapital ? 'city-cap' : `city-${p.cityTier}`,
         // livello di zoom da cui compare
-        z: p.isCapital ? [0, 2.6, 3, 3.6, 4.2, 4.8][tier[p.nationId]!] : [6, 5, 4.3, 3.7][p.cityTier],
+        z: p.isCapital ? [0, 2.6, 2.6, 3.6, 3.6, 4.6][tier[p.nationId]!] : [6, 5, 4.3, 3.6][p.cityTier],
         o: p.isCapital ? 0 : 10 - p.cityTier * 2 - Math.min(1, p.population / 1e8),
       },
       geometry: { type: 'Point', coordinates: p.center },

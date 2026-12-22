@@ -168,3 +168,15 @@ TECH_NATIONS = {'USA', 'JPN', 'KOR', 'TWN', 'DEU', 'FRA', 'GBR', 'CHN', 'ITA', '
 
 # Città principali fissate a mano: (nazione, nome della provincia) -> (città, lng, lat, abitanti)
 CITY_FIX = {('SDS', 'Equatoria Centrale'): ('Giuba', 31.58, 4.85, 525000), ('SAH', 'Sahara Occidentale'): ('Dachla', -15.93, 23.70, 106000), ('PSX', 'Cisgiordania'): ('Ramallah', 35.206, 31.903, 153000)}
+
+# ── fiumi: esonimi italiani (chiave: nome o nome inglese in Natural Earth) ──
+RIVER_IT = {
+    'Rhine': 'Reno', 'Rhein': 'Reno', 'Rhin': 'Reno', 'Nederrijn': 'Reno', 'Danube': 'Danubio', 'Donau': 'Danubio', 'Elbe': 'Elba', 'Seine': 'Senna', 'Loire': 'Loira', 'Garonne': 'Garonna',
+    'Rhône': 'Rodano', 'Thames': 'Tamigi', 'Tejo': 'Tago', 'Tajo': 'Tago', 'Tagus': 'Tago', 'Duero': 'Duero', 'Vistula': 'Vistola', 'Wisla': 'Vistola', 'Wisła': 'Vistola', 'Mosel': 'Mosella', 'Moselle': 'Mosella',
+    'Meuse': 'Mosa', 'Maas': 'Mosa', 'Scheldt': 'Schelda', 'Dnipro': 'Dnepr', 'Dnepre': 'Dnepr', 'Dniester': 'Dnestr', 'Drau': 'Drava', 'Tisza': 'Tibisco', 'Daugava': 'Daugava', 'Neman': 'Nemunas', 'Volga': 'Volga',
+    'Nile': 'Nilo', 'Blue Nile': 'Nilo Azzurro', 'White Nile': 'Nilo Bianco', 'Mountain Nile': 'Nilo Bianco', 'Albert Nile': 'Nilo Alberto', 'Rosetta Branch': 'Nilo di Rosetta', 'Damietta Branch': 'Nilo di Damietta',
+    'Euphrates': 'Eufrate', 'Al Furat': 'Eufrate', 'Firat': 'Eufrate', 'Tigris': 'Tigri', 'Dicle': 'Tigri', 'Jordan': 'Giordano', 'Ganges': 'Gange', 'Indus': 'Indo', 'Yangtze': 'Fiume Azzurro', 'Yellow': 'Fiume Giallo', 'Huang': 'Fiume Giallo',
+    'Red': 'Fiume Rosso', 'Pearl': 'Fiume delle Perle', 'Salween': 'Saluen', 'Irrawaddy': 'Irrawaddy', 'Irrawaddy Delta': 'Irrawaddy', 'Amazonas': 'Rio delle Amazzoni', 'Orange': 'Orange', 'St. Lawrence': 'San Lorenzo',
+    'Lower Tunguska': 'Tunguska Inferiore', 'Ergun': 'Argun', 'Ertis': 'Irtysh', 'Bénoué': 'Benue', 'Black Volta': 'Volta Nero', 'White Volta': 'Volta Bianco', 'Panama Canal': 'Canale di Panamá', 'Suez Canal': 'Canale di Suez',
+    'Severnaya Dvina': 'Dvina Settentrionale', 'Severskiy Donets': 'Donec', 'Donets': 'Donec', 'Yenisey': 'Enisej', 'Malyy Yenisey': 'Piccolo Enisej', 'Pechora': 'Pečora', 'Zambezi': 'Zambesi',
+}

@@ -10,6 +10,8 @@ import { detects } from '../../military/vision.ts';
 import { hostilePower, snapshot, type Snapshot } from './snapshot.ts';
 
 const WAR_PERIOD = 60, PEACE_PERIOD = 300;
+/** Si ragiona a gruppi ogni pochi tick: la fotografia del mondo si paga una volta sola. */
+const THINK_STEP = 3;
 const MAX_STACK = 12;
 /** Raggio d'azione oltremare per fascia (km). */
 const OVERSEAS = [0, 12000, 6000, 3000, 1500, 700];
@@ -46,7 +48,7 @@ function think(ctx: Ctx, s: Snapshot, ni: number): void {
   tidy(m);
   if (foes.length) wage(m); else peace(m);
   m.mem.wantUnits = shopping(m);
-  m.mem.warTargets = ambitions(m);
+  if (!m.mem.warTargets || ctx.state.tick - (m.mem.scoutTick ?? -9999) >= 700) { m.mem.warTargets = ambitions(m); m.mem.scoutTick = ctx.state.tick; }
 }
 
 /* ───────────── Ordine interno ───────────── */
@@ -431,11 +433,12 @@ export const militaryAi: EngineSystem = {
   id: 'military-ai',
   tick(ctx) {
     const t = ctx.state.tick;
+    if (t % THINK_STEP !== 0) return;
     newEpoch(ctx);
     let s: Snapshot | null = null;
     const ids = ctx.world.data.nations;
     for (let i = 0; i < ids.length; i++) {
-      const slot = t + i * 11;
+      const slot = t + i * 11 * THINK_STEP;
       if (slot % WAR_PERIOD !== 0) continue;
       const nat = ctx.state.nations[ids[i]!.id]!;
       if (!nat.alive || nat.human) continue;

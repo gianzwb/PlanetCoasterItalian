@@ -1,7 +1,7 @@
 // Combattimento: ripartizione dei danni per classe di bersaglio, battaglie a contatto e fuoco a distanza.
 import { TARGET_CLASSES, TICKS_PER_HOUR, UNITS, haversineKm, type Army, type Battle, type LngLat, type NationId, type NationState, type ProvinceId, type TargetClass, type Terrain, type UnitStack } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
-import { aircraftOn, atWar, effective, firesAtSurface, friends, isAlive, isStealth, markMoved, maxRange, report, runtime, statOf, touch, type ArmyX } from './armies.ts';
+import { aircraftOn, atWar, effective, firesAtSurface, friends, isAlive, isStealth, markList, maxRange, report, runtime, statOf, touch, type ArmyX } from './armies.ts';
 import { CONTACT_LAND, CONTACT_SEA, afloat, hostilesNear, reschedule, tryCapture } from './movement.ts';
 import { detects } from './vision.ts';
 
@@ -106,7 +106,7 @@ export function hit(ctx: Ctx, P: Power, foes: readonly Army[], mult: number, by:
 export function removeArmy(ctx: Ctx, a: Army): void {
   if (a.battleId) leaveBattle(ctx, a);
   delete ctx.state.armies[a.id];
-  touch(ctx.state); markMoved(ctx.state);
+  touch(ctx.state); markList(ctx.state);
 }
 export function destroyArmy(ctx: Ctx, a: Army, by: NationId | null): void {
   if (!isAlive(ctx, a)) return;

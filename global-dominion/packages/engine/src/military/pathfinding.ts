@@ -6,7 +6,7 @@ import { EARTH_R, edgeKm, pointOnEdge, statics, type Statics } from './statics.t
 
 export const TRANSPORT_SPEED = 42; // km/h delle truppe imbarcate
 const EMBARK_H = 3, DISEMBARK_H = 2, ASSAULT_H = 4;
-const HOSTILE_SPEED = 0.75;
+const HOSTILE_SPEED = 0.55;
 const INFRA_BONUS = 0.1;
 const ROAD_SPEED = [0.7, 1, 1.25] as const;
 const ROAD_RELIEF = [0, 0.35, 0.65] as const; // quota della penalità di terreno annullata dalla strada

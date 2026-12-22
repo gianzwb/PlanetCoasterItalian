@@ -1,6 +1,6 @@
 // Funzioni di base sulle armate: creazione, statistiche, relazioni memorizzate per fase.
 import {
-  UNITS, unitStats, type Army, type Domain, type GameState, type LngLat, type NationId, type NodeId, type ProvinceId, type UnitLevelStats, type UnitStack, type UnitTypeDef, type UnitTypeId,
+  UNITS, relationKey, unitStats, type Army, type Domain, type GameState, type LngLat, type NationId, type NodeId, type ProvinceId, type UnitLevelStats, type UnitStack, type UnitTypeDef, type UnitTypeId,
 } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { areAllied, canEnter, isAtWar, sharesIntel } from '../core/helpers.ts';
@@ -19,16 +19,16 @@ export interface ArmyX extends Army {
 /* ── Stato derivato (mai salvato) ── */
 export interface Runtime {
   grid: PointGrid<Army>;
-  gridTick: number; /** Posizioni o elenco cambiati dopo l'ultima costruzione della griglia. */ dirty: boolean;
+  /** Elenco delle armate nell'ordine dello stato; `null` dopo creazioni o rimozioni. */ list: Army[] | null; gridTick: number; dirty: boolean;
   strength: Map<NationId, number> | null; strengthTick: number;
-  rel: Uint8Array; relEpoch: Uint32Array; epoch: number; nNations: number;
+  rel: Uint8Array; relEpoch: Uint32Array; war: Uint8Array; warEpoch: Uint32Array; /** Chiavi di relazione già composte. */ keys: (string | undefined)[]; epoch: number; nNations: number;
 }
 const runtimes = new WeakMap<GameState, Runtime>();
 export function runtime(ctx: Ctx): Runtime {
   let r = runtimes.get(ctx.state);
   if (!r) {
     const n = statics(ctx.world).nationIds.length;
-    r = { grid: new PointGrid<Army>(), gridTick: -1, dirty: true, strength: null, strengthTick: -1, rel: new Uint8Array(n * n), relEpoch: new Uint32Array(n * n), epoch: 1, nNations: n };
+    r = { grid: new PointGrid<Army>(), list: null, gridTick: -1, dirty: true, strength: null, strengthTick: -1, rel: new Uint8Array(n * n), relEpoch: new Uint32Array(n * n), war: new Uint8Array(n * n), warEpoch: new Uint32Array(n * n), keys: new Array(n * n), epoch: 1, nNations: n };
     runtimes.set(ctx.state, r);
   }
   return r;
@@ -37,12 +37,17 @@ export function runtime(ctx: Ctx): Runtime {
 export const newEpoch = (ctx: Ctx): void => { runtime(ctx).epoch++; };
 /** Dopo ogni modifica agli eserciti: invalida le cache derivate. */
 export function touch(s: GameState): void { const r = runtimes.get(s); if (r) r.strength = null; }
+/** Posizioni cambiate: la griglia va ricostruita. */
 export function markMoved(s: GameState): void { const r = runtimes.get(s); if (r) r.dirty = true; }
+/** Armate create o rimosse. */
+export function markList(s: GameState): void { const r = runtimes.get(s); if (r) { r.dirty = true; r.list = null; } }
 
 const WAR = 1, ALLY = 2, INTEL = 4, ENTER = 8;
+const pair = (ctx: Ctx, r: Runtime, a: NationId, b: NationId): number => { const x = statics(ctx.world).nationIdx; return x.get(a)! * r.nNations + x.get(b)!; };
+/** Relazioni non belliche, memorizzate per fase. */
 function rel(ctx: Ctx, a: NationId, b: NationId): number {
   if (a === b) return ALLY | INTEL | ENTER;
-  const r = runtime(ctx), st = statics(ctx.world), i = st.nationIdx.get(a)! * r.nNations + st.nationIdx.get(b)!;
+  const r = runtime(ctx), i = pair(ctx, r, a, b);
   if (r.relEpoch[i] !== r.epoch) {
     const s = ctx.state;
     r.rel[i] = (isAtWar(s, a, b) ? WAR : 0) | (areAllied(s, a, b) ? ALLY : 0) | (sharesIntel(s, a, b) ? INTEL : 0) | (canEnter(s, a, b) ? ENTER : 0);
@@ -50,7 +55,12 @@ function rel(ctx: Ctx, a: NationId, b: NationId): number {
   }
   return r.rel[i]!;
 }
-export const atWar = (ctx: Ctx, a: NationId, b: NationId): boolean => (rel(ctx, a, b) & WAR) !== 0;
+export function atWar(ctx: Ctx, a: NationId, b: NationId): boolean {
+  if (a === b) return false;
+  const r = runtime(ctx), i = pair(ctx, r, a, b);
+  if (r.warEpoch[i] !== r.epoch) { r.war[i] = ctx.state.relations[(r.keys[i] ??= relationKey(a, b))]?.war ? 1 : 0; r.warEpoch[i] = r.epoch; }
+  return r.war[i] === 1;
+}
 export const friends = (ctx: Ctx, a: NationId, b: NationId): boolean => (rel(ctx, a, b) & (ALLY | WAR)) === ALLY;
 export const intel = (ctx: Ctx, a: NationId, b: NationId): boolean => (rel(ctx, a, b) & (INTEL | WAR)) === INTEL;
 export const mayEnter = (ctx: Ctx, a: NationId, b: NationId): boolean => (rel(ctx, a, b) & ENTER) !== 0;
@@ -115,7 +125,7 @@ export function leadUnit(a: Army): UnitTypeId | null {
 export function phaseOf(id: string): number { let h = 0; for (let i = 1; i < id.length; i++) h = (h * 10 + id.charCodeAt(i) - 48) | 0; return h < 0 ? -h : h; }
 
 /* ── Memoria per nazione (nello stato, quindi salvata) ── */
-export interface MilMemory { seq?: Record<string, number>; spotted?: Record<string, number>; plan?: InvasionPlan | null; wantUnits?: UnitTypeId[]; warTargets?: { id: NationId; score: number }[] }
+export interface MilMemory { seq?: Record<string, number>; spotted?: Record<string, number>; plan?: InvasionPlan | null; wantUnits?: UnitTypeId[]; warTargets?: { id: NationId; score: number }[]; scoutTick?: number }
 export interface InvasionPlan { target: ProvinceId; port: ProvinceId; since: number; stage: 'gather' | 'sail'; need: number }
 export const memory = (s: GameState, n: NationId): MilMemory => (s.ai[n] ??= {}) as MilMemory;
 
@@ -186,7 +196,7 @@ export function createArmy(ctx: Ctx, owner: NationId, units: UnitStack[], at: { 
   };
   a.name = extra.name ?? makeName(ctx, owner, leadUnit(a)!, domain);
   ctx.state.armies[a.id] = a;
-  touch(ctx.state); markMoved(ctx.state);
+  touch(ctx.state); markList(ctx.state);
   return a;
 }
 export const carrierSlots = (a: Army): number => { let n = 0; for (const u of a.units) n += (UNITS[u.type].carrierSlots ?? 0) * u.count; return n; };

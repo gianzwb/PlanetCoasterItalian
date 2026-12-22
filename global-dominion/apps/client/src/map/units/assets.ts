@@ -1,4 +1,5 @@
 import { UNITS, type UnitCategory, type UnitTypeId } from '@gd/shared';
+import { flagUrl } from '../../app/packed.ts';
 
 interface SpriteMeta { cell: number; cols: number; units: Partial<Record<UnitTypeId, [number, number]>> }
 const url = (p: string) => new URL(p, document.baseURI).href;
@@ -39,7 +40,7 @@ export function flagBitmap(iso2: string, onReady: () => void): HTMLCanvasElement
     flags.set(iso2, c);
     onReady();
   };
-  img.src = url(`flags/${iso2}.svg`);
+  img.src = flagUrl(iso2);
   return null;
 }
 

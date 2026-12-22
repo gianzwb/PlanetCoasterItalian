@@ -20,6 +20,15 @@ export interface DayLog {
   world: { nation: NationId | null; title: string; body: string; category: 'economy' | 'science' | 'world'; weight: number; province?: ProvinceId }[];
 }
 
+/** Ciò che serve per giudicare una guerra: chi l'ha aperta, con che forze, per ottenere quanto. */
+export interface WarRecord {
+  by: NationId;
+  /** Per parte: province e unità all'inizio, unità perse in totale fino ad allora, province che bastano a dirsi soddisfatti. */
+  side: Record<NationId, { provinces: number; units: number; lost: number; goal: number }>;
+  /** Ultimo tick in cui una provincia è passata di mano tra i due. */
+  moved: number;
+}
+
 /**
  * Memoria privata dei sistemi economici/diplomatici, dentro lo stato (quindi salvata e deterministica).
  * Vive in `state.ai['#systems']`: chi scorre `state.ai` per nazione deve partire da `state.nations`.
@@ -38,8 +47,12 @@ export interface SystemsMemory extends Record<string, unknown> {
   joinedFor: Record<string, NationId>;
   /** relationKey → province cambiate di mano durante la guerra in corso. */
   warScore: Record<string, Record<NationId, number>>;
+  /** relationKey → fotografia dell'inizio e obiettivo della guerra in corso. */
+  wars: Record<string, WarRecord>;
   /** Risposte ai messaggi in attesa. */
   replies: { from: NationId; to: NationId; text: string; tick: number }[];
+  /** Nazioni umane che hanno aperto una guerra: perdono la protezione dei primi giorni. */
+  provoked?: Record<NationId, true>;
   day: DayLog;
   /** Fotografia delle perdite a inizio giornata, per il bollettino. */
   lossBase: Record<NationId, number>;
@@ -54,9 +67,11 @@ export const emptyDay = (): DayLog => ({ wars: [], peaces: [], treaties: [], coa
 const per = (v: number): Record<TradableId, number> => ({ food: v, oil: v, materials: v, electronics: v, rareEarths: v });
 
 export function memory(s: GameState): SystemsMemory {
-  return (s.ai[KEY] ??= {
-    marketBase: per(1), shock: per(1), dayOpen: per(1), effects: [], reputation: {}, brokenPact: {}, joinedFor: {}, warScore: {}, replies: [], day: emptyDay(), lossBase: {}, lastEventDay: {}, strength: {},
+  const m = (s.ai[KEY] ??= {
+    marketBase: per(1), shock: per(1), dayOpen: per(1), effects: [], reputation: {}, brokenPact: {}, joinedFor: {}, warScore: {}, wars: {}, replies: [], day: emptyDay(), lossBase: {}, lastEventDay: {}, strength: {},
   } satisfies SystemsMemory) as SystemsMemory;
+  m.wars ??= {}; // salvataggi precedenti alla contabilità di guerra
+  return m;
 }
 /** Memoria IA di una nazione, condivisa con l'IA militare (chiave `wantUnits` scritta da quest'ultima). */
 export const aiMemory = (s: GameState, n: NationId): Record<string, unknown> & { wantUnits?: UnitTypeId[] } => (s.ai[n] ??= {});

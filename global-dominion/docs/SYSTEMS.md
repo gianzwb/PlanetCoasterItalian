@@ -18,6 +18,12 @@ Un cantiere per provincia; coda di 5 unità per città. L'annullamento rimborsa 
 ## Diplomazia (`diplomacy.ts`, `dialogue.ts`)
 Relazioni −100…100, quattro trattati, coalizioni fino a 5 membri, proposte (scadono in 2 giorni), scambi giornalieri, messaggi con risposta. Attaccare trascina in guerra la coalizione del difensore e danneggia la reputazione; rompere un patto costa di più. `evaluateProposal` restituisce sempre il motivo della risposta.
 
+### Come finiscono le guerre
+`memory.wars` fotografa ogni guerra all'inizio: chi l'ha aperta, province, unità e **obiettivo** di ciascuno (una quota delle province nemiche secondo indole e forze; la resa totale solo per nazioni aggressive con relazioni sotto −60). Il giudizio sulla pace somma stanchezza (durata, perdite, morale, più fronti, carenze), rapporto di forze, territorio perso e obiettivo raggiunto; se il fronte è fermo da più di due giorni cresce la spinta alla pace bianca.
+- Tra IA l'offerta parte quando entrambe firmerebbero (controllo ogni 3 ore, dopo almeno un giorno di guerra). Restano i confini del momento, con un patto di non aggressione e una tregua di 14 giorni.
+- Al giocatore le offerte arrivano dopo almeno due giorni di guerra, non più di una ogni 2,5 giorni per nemico (4 dopo due rifiuti).
+- **Protezione iniziale**: l'IA non dichiara guerra al giocatore prima del giorno 8 (facile), 5 (normale) o 4 (difficile), salvo relazioni pari o inferiori a −70 o se è stato lui ad aprire una guerra (`underGrace`).
+
 ## Società, eventi, giornale
 Morale ogni 6 ore; sotto 32 una provincia può insorgere (e tornare al proprietario storico se senza guarnigione). La conquista dà bottino; perdere la capitale costa morale e la sposta. `events.ts` contiene 26 eventi con effetti reali; `news.ts` scrive ogni giorno un'edizione dai fatti accaduti (`DayLog`).
 
@@ -35,11 +41,11 @@ npx tsx packages/engine/test/systems/balance.mts [giorni] [seme] [world.json] [n
 ACTIVE=1 …   # la nazione umana è giocata da uno script che spende tutto
 DAILY=1 …    # rapporto ogni giorno
 ```
-Obiettivi: 5-8 nazioni eliminate al giorno 15 e 20-25 al 45; prezzi entro ±10% al giorno salvo eventi; denaro scarso per chi gioca attivamente.
+Obiettivi: almeno il 40% delle guerre chiuso da un trattato; 5-8 nazioni eliminate al giorno 15 e non più di 20 al 45; prezzi entro ±10% al giorno salvo eventi; denaro scarso per chi gioca attivamente.
 
-Misure sul mondo reale (186 nazioni, 1286 province; semi 1-3, 45 giorni): eliminate 3-4 al giorno 15 e 23-29 al 45; variazione giornaliera dei prezzi con mediana 2% e 95° percentile 8-10%, punte del 14-26% legate agli eventi. Una successiva prova di 30 giorni (seme 1), dopo l'integrazione degli altri moduli, ha dato 95° percentile 13,7% e primo giorno 13%: il margine è stretto.
+Misure sul mondo reale (186 nazioni, 1286 province; semi 1-3, 45 giorni): guerre chiuse con un trattato 65%, 52% e 62% (prima 17%, 14% e 0%), durata media 4,5-4,9 giorni, 5-6 in corso in un giorno medio; eliminate 3, 5 e 5 al giorno 15, 13, 20 e 18 al 45; variazione giornaliera dei prezzi con mediana 2% e 95° percentile 7-9%, punte del 16-24% legate agli eventi. Una nazione umana passiva è attaccata di rado: 1 volta in 14 partite di 45 giorni.
 
-Prestazioni (30 giorni, seme 1, macchina a 4 core con carico ~9): 1,97 ms/tick in totale, di cui 0,37 l'IA economica e diplomatica, 0,33 gli altri sistemi di questo modulo, 1,27 il motore militare e la sua IA.
+Prestazioni (45 giorni, tre simulazioni in parallelo su 4 core): circa 1,8-2,1 ms/tick in totale, di cui 0,33 l'IA economica e diplomatica e 1,1-1,4 il motore militare con la sua IA.
 
 ## Server (`apps/server`)
 Facoltativo: il gioco funziona anche da file statici. `node:http` + `ws`; PostgreSQL con `DATABASE_URL`, altrimenti SQLite. Le migrazioni partono all'avvio.

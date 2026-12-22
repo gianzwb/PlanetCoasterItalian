@@ -2,7 +2,7 @@ import { TICKS_PER_DAY, TRADABLE_IDS, days, tickToDay, type NationId, type Propo
 import type { Ctx } from '../../core/context.ts';
 import { areAllied, coalitionOf, getRelation, hasTreaty, isAtWar } from '../../core/helpers.ts';
 import { evaluateProposal } from '../../systems/dialogue.ts';
-import { MAX_COALITION, joinError, proposalError, pushMessage, strengthOf } from '../../systems/diplomacy.ts';
+import { MAX_COALITION, TRUCE_DAYS, underGrace, joinError, proposalError, pushMessage, strengthOf } from '../../systems/diplomacy.ts';
 import { foesOf, aiMemory, clamp, isHuman, ownedProvinces, pick } from '../../systems/memory.ts';
 import { Names } from '../../systems/text.ts';
 
@@ -25,16 +25,20 @@ export function warTargets(ctx: Ctx, n: NationId): WarTarget[] {
 }
 const blocStrength = (ctx: Ctx, n: NationId): number => (coalitionOf(ctx.state, n)?.members ?? [n]).reduce((a, x) => a + strengthOf(ctx, x), 0);
 
-function seekPeace(ctx: Ctx, n: NationId, foes: readonly NationId[]): void {
-  const s = ctx.state, mem = aiMemory(s, n), tried = (mem.peaceTried ??= {}) as Record<string, number>;
+/**
+ * Offerte di pace. Tra IA partono solo se entrambe le parti le firmerebbero; al giocatore arrivano quando la nazione è
+ * disposta a chiudere, al massimo una ogni due giorni e mezzo (ogni quattro se le ha già respinte due volte).
+ */
+export function seekPeace(ctx: Ctx, n: NationId): void {
+  const s = ctx.state, foes = [...foesOf(s, n)], mem = aiMemory(s, n), tried = (mem.peaceTried ??= {}) as Record<string, number>, count = (mem.peaceCount ??= {}) as Record<string, number>;
+  for (const f of Object.keys(tried)) if (!foes.includes(f)) { delete tried[f]; delete count[f]; }
   for (const f of foes) {
-    if (s.tick - (tried[f] ?? -1e9) < days(isHuman(s, f) ? 2 : 1) || proposalError(ctx, n, f, 'peace')) continue;
-    if (s.tick - getRelation(s, n, f).sinceTick < days(2) || !evaluateProposal(ctx, probe(f, n, 'peace')).accept) continue;
-    tried[f] = s.tick;
+    const human = isHuman(s, f), wait = human ? ((count[f] ?? 0) >= 2 ? 4 : 2.5) : 0.4;
+    if (s.tick - (tried[f] ?? -1e9) < days(wait) || s.tick - getRelation(s, n, f).sinceTick < days(human ? 2 : 1) || proposalError(ctx, n, f, 'peace')) continue;
+    if (!evaluateProposal(ctx, probe(f, n, 'peace')).accept || (!human && !evaluateProposal(ctx, probe(n, f, 'peace')).accept)) continue;
+    tried[f] = s.tick; count[f] = (count[f] ?? 0) + 1;
     ctx.dispatch(n, { type: 'propose', to: f, kind: 'peace' });
-    return;
   }
-  for (const f of Object.keys(tried)) if (!foes.includes(f)) delete tried[f];
 }
 /** Decide se aprire un conflitto. Ritmo contenuto: poche guerre nuove al giorno in tutto il mondo. */
 function considerWar(ctx: Ctx, n: NationId, foes: readonly NationId[]): void {
@@ -43,22 +47,25 @@ function considerWar(ctx: Ctx, n: NationId, foes: readonly NationId[]): void {
   // dopo un conflitto serve tempo per riorganizzarsi: nessuno passa da una guerra all'altra senza pause
   const mem = aiMemory(s, n), rest = nat.personality === 'aggressive' ? 9 : 18;
   if (typeof mem.lastWar === 'number' && s.tick - mem.lastWar < days(rest)) return;
-  const base = { aggressive: 0.026, balanced: 0.006, defensive: 0.002, trader: 0.0015 }[nat.personality] * (hard ? 1.5 : easy ? 0.6 : 1);
+  const base = { aggressive: 0.055, balanced: 0.013, defensive: 0.003, trader: 0.002 }[nat.personality] * (hard ? 1.5 : easy ? 0.6 : 1);
   // il mondo si scalda gradualmente, e a muoversi sono soprattutto le potenze
-  const heat = Math.min(1, (day - 2) / 22) * [1, 1.6, 1.5, 1.2, 0.8, 0.4][ctx.world.nation(n).tier]!;
+  const heat = Math.min(1, (day - 2) / 10) * [1, 1.6, 1.5, 1.2, 0.8, 0.4][ctx.world.nation(n).tier]!;
   let wars = 0;
   for (const k in s.relations) if (s.relations[k]!.war) wars++;
-  const calm = wars > 8 ? 0.25 : 1; // il mondo non deve bruciare tutto insieme
+  const calm = wars > 12 ? 0.25 : 1; // il mondo non deve bruciare tutto insieme
   for (const t of warTargets(ctx, n)) {
     if (isAtWar(s, n, t.id) || areAllied(s, n, t.id)) continue;
     const op = getRelation(s, n, t.id).opinion, human = isHuman(s, t.id);
-    if (op > 20 || (human && day < (easy ? 10 : hard ? 5 : 7))) continue;
+    if (op > 20 || underGrace(ctx, n, t.id)) continue;
+    if (hasTreaty(s, n, t.id, 'nonAggression') && s.tick - getRelation(s, n, t.id).sinceTick < days(TRUCE_DAYS)) continue; // tregua
+    // annettere un piccolo Stato inerme porta poco e costa reputazione
+    const size = ownedProvinces(s, t.id).length, prize = size <= 1 ? 0.3 : size === 2 ? 0.55 : 1;
     const ratio = (strengthOf(ctx, n) + 1) / (blocStrength(ctx, t.id) + 1), grudge = op < 0 ? 1 + -op / 40 : 0.35;
     if (ratio < (op < -60 ? 0.8 : 1.15)) continue;
     // chi è vicino a sostenitori potenti della vittima ci pensa due volte
     let guard = 0;
     for (const x in s.nations) if (x !== n && getRelation(s, x, t.id).opinion > 55 && strengthOf(ctx, x) > strengthOf(ctx, n)) guard++;
-    const chance = base * heat * grudge * calm * clamp(ratio - 0.6, 0.2, 1.8) * (0.4 + clamp(t.score, 0, 1)) * (guard ? 0.45 : 1);
+    const chance = base * heat * prize * grudge * calm * clamp(ratio - 0.6, 0.2, 1.8) * (0.4 + clamp(t.score, 0, 1)) * (guard ? 0.45 : 1);
     if (ctx.rng() >= chance) continue;
     if (hasTreaty(s, n, t.id, 'nonAggression')) { // prima la disdetta: la guerra eventualmente seguirà
       if (nat.personality === 'aggressive' || op < -30) ctx.dispatch(n, { type: 'cancelTreaty', target: t.id, treaty: 'nonAggression' });
@@ -74,7 +81,7 @@ function supportAllies(ctx: Ctx, n: NationId, foes: readonly NationId[]): void {
   const s = ctx.state, c = coalitionOf(s, n);
   if (!c || foes.length > 1 || s.nations[n]!.morale < 50) return;
   for (const mate of c.members) if (mate !== n) for (const f of foesOf(s, mate)) {
-    if (isAtWar(s, n, f) || hasTreaty(s, n, f, 'nonAggression') || getRelation(s, n, f).opinion > 25) continue;
+    if (isAtWar(s, n, f) || hasTreaty(s, n, f, 'nonAggression') || getRelation(s, n, f).opinion > 25 || underGrace(ctx, n, f)) continue;
     if (blocStrength(ctx, n) > blocStrength(ctx, f) * 0.9 && ctx.rng() < 0.2) { ctx.dispatch(n, { type: 'declareWar', target: f }); return; }
   }
 }
@@ -143,7 +150,6 @@ function warnHuman(ctx: Ctx, n: NationId): void {
 /** Tornata diplomatica quotidiana di una nazione. */
 export function runDiplomacy(ctx: Ctx, n: NationId): void {
   const s = ctx.state, foes = foesOf(s, n);
-  if (foes.length) seekPeace(ctx, n, [...foes]);
   considerWar(ctx, n, foes);
   if (!s.nations[n]!.alive) return;
   supportAllies(ctx, n, foesOf(s, n));

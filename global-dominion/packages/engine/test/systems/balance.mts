@@ -42,12 +42,22 @@ function play(): void {
   if (units(human) < start * 3) for (const p of own) if (!p.production && !p.queue.length) for (const u of (['mbt', 'multirole', 'infantry', 'frigate'] as const)) if (act({ type: 'produce', provinceId: p.id, unit: u })) break;
 }
 report(0);
+/** Esito delle guerre (coppie di belligeranti): trattato se entrambi sopravvivono, crollo se uno scompare. */
+const wars = new Map<string, number>(), ends = { treaty: 0, collapse: 0, treatyDays: 0, started: 0, onHuman: [] as string[], offers: 0 }, perDay: number[] = [];
+const watch = () => {
+  for (const [k, t] of wars) if (!s.relations[k]?.war) { wars.delete(k); if (k.split('|').every((n) => s.nations[n]!.alive)) { ends.treaty++; ends.treatyDays += (s.tick - t) / 720; } else ends.collapse++; }
+  for (const k in s.relations) if (s.relations[k]!.war && !wars.has(k)) { wars.set(k, s.tick); ends.started++; if (k.split('|').includes(human)) ends.onHuman.push(`${k} g${f(s.tick / 720 + 1, 1)}`); }
+};
+const base = SYSTEMS.at(-1)!, hourly = base.hourly;
+(base as { hourly?: unknown }).hourly = function (this: unknown, ctx: never) { (hourly as ((c: never) => void) | undefined)?.call(base, ctx); watch(); };
+const seenOffers = new Set<string>();
 let worst = 0;
 const swings: number[] = [], gone: number[] = [];
 const t0 = performance.now();
-for (let d = 1; d <= +days; d++) { const open = { ...s.market.prices }, a = performance.now(); { if (process.env.ACTIVE) for (let k = 0; k < 12; k++) { play(); e.step(60); } else e.step(720); } for (const r of TRADABLE_IDS) swings.push(Math.abs(s.market.prices[r] / open[r] - 1)); gone.push(Object.values(s.nations).filter((n) => !n.alive).length); worst = Math.max(worst, (performance.now() - a) / 720); if (d <= (process.env.DAILY ? 99 : 1) || d % 15 === 0 || d === +days) report(d); }
+for (let d = 1; d <= +days; d++) { const open = { ...s.market.prices }, a = performance.now(); { if (process.env.ACTIVE) for (let k = 0; k < 12; k++) { play(); e.step(60); } else e.step(720); } for (const r of TRADABLE_IDS) swings.push(Math.abs(s.market.prices[r] / open[r] - 1)); perDay.push(wars.size); for (const p of Object.values(s.proposals)) if (p.to === human && p.kind === 'peace' && !seenOffers.has(p.id)) { seenOffers.add(p.id); ends.offers++; } gone.push(Object.values(s.nations).filter((n) => !n.alive).length); worst = Math.max(worst, (performance.now() - a) / 720); if (d <= (process.env.DAILY ? 99 : 1) || d % 15 === 0 || d === +days) report(d); }
 for (const k in flows) { const x = flows[k]!; console.log(`   ${k}: ${f(x.n / +days, 1)}/g, denaro ${f(x.money / +days, 0)}/g, materiali ${f(x.materials / +days, 0)}/g, elettronica ${f(x.electronics / +days, 0)}/g, petrolio ${f(x.oil / +days, 0)}/g`); }
 if (process.env.ACTIVE) console.log('giocatore attivo: spese', JSON.stringify(spent, (_, v) => (typeof v === 'number' ? Math.round(v / +days) : v)), 'al giorno; rifiuti', JSON.stringify(blocked));
+console.log(`guerre: iniziate ${ends.started}, chiuse con trattato ${ends.treaty} (${f((100 * ends.treaty) / Math.max(1, ends.treaty + ends.collapse), 0)}%, durata media ${f(ends.treatyDays / Math.max(1, ends.treaty), 1)} g), con il crollo ${ends.collapse}, in corso ${wars.size}; in media ${f(perDay.reduce((a, b) => a + b, 0) / perDay.length, 1)} al giorno; province passate di mano ${Object.values(s.provinces).filter((p) => p.owner !== world.provinces.find((q) => q.id === p.id)!.nationId).length}; contro ${human}: ${ends.onHuman.join(', ') || 'nessuna'}, offerte di pace ricevute ${ends.offers}`);
 const sw = [...swings].sort((a, b) => a - b);
 console.log(`variazione giornaliera dei prezzi: mediana ${f(100 * sw[sw.length >> 1]!, 1)}%, 95° percentile ${f(100 * sw[Math.floor(sw.length * 0.95)]!, 1)}%, massimo ${f(100 * sw.at(-1)!, 1)}%, primo giorno ${f(100 * Math.max(...swings.slice(0, 5)), 1)}%; eliminate a g15/30/45/60: ${[15, 30, 45, 60].map((d) => gone[d - 1] ?? '-').join('/')}`);
 console.log(`\n${f((performance.now() - t0) / 720 / +days, 3)} ms/tick (giorno peggiore ${f(worst, 3)}), salvataggio ${f(JSON.stringify(s).length / 1e6)} MB; per sistema: ${[...cost].map(([k, v]) => `${k} ${f(v / s.tick, 3)}`).join(', ')}`);

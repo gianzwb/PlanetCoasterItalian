@@ -63,16 +63,21 @@ export function evaluateProposal(ctx: Ctx, p: Proposal): Verdict {
     return { accept, score, text: `${accept ? yes : no}${why ? ` ${why}` : ''}` };
   };
   if (p.kind === 'peace') {
-    const war = getRelation(s, me, you), w = memory(s).warScore[relationKey(me, you)] ?? {}, elapsed = (s.tick - war.sinceTick) / 720;
-    const gained = w[me] ?? 0, lost = w[you] ?? 0, n = nat.personality;
-    add(-12, 'La guerra è appena cominciata e i nostri obiettivi restano aperti.');
-    add(Math.min(40, elapsed * 5), 'La guerra dura da troppo tempo.');
-    add(clamp((power - 1) * 25, -40, 40), power > 1 ? 'Riconosciamo la vostra superiorità militare.' : 'La nostra posizione sul campo è più forte della vostra.');
-    add(clamp((lost - gained) * 5, -25, 30), lost > gained ? 'Abbiamo già perso troppo territorio.' : 'Stiamo avanzando: non è il momento di fermarsi.');
-    add((foes.length - 1) * 10, 'Non possiamo combattere su troppi fronti.');
-    add(nat.morale < 45 ? 15 : 0, 'La popolazione chiede la fine dei combattimenti.');
+    // stanchezza (durata, perdite, morale) contro ambizione (obiettivo non raggiunto, avanzata in corso, forze)
+    const key = relationKey(me, you), m = memory(s), w = m.warScore[key] ?? {}, rec = m.wars[key], since = getRelation(s, me, you).sinceTick, who = nat.personality;
+    const elapsed = (s.tick - since) / 720, still = (s.tick - (rec?.moved ?? since)) / 720, gained = w[me] ?? 0, lost = w[you] ?? 0, net = gained - lost, mine = rec?.side[me];
+    const losses = mine ? clamp((nat.stats.unitsLost - mine.lost) / Math.max(4, mine.units), 0, 1) : 0, land = clamp(lost / Math.max(1, mine?.provinces ?? 6), 0, 1), done1 = net >= (mine?.goal ?? 3);
+    add(-24, 'La guerra è appena cominciata e i nostri obiettivi restano aperti.');
+    add(Math.min(40, elapsed * 3), 'La guerra dura da troppo tempo.');
+    add(losses * 40, 'Abbiamo perso troppi uomini e mezzi.');
+    add(clamp((60 - nat.morale) * 0.8, 0, 25), 'La popolazione chiede la fine dei combattimenti.');
+    add(clamp((power - 1) * 22, -26, 35), power > 1 ? 'Riconosciamo la vostra superiorità militare.' : 'La nostra posizione sul campo è più forte della vostra.');
+    if (net < 0) add(12 + land * 40, 'Abbiamo già perso troppo territorio.');
+    else if (net > 0) add(done1 ? 45 : still < 2.5 ? -18 : 0, done1 ? 'Abbiamo ottenuto ciò per cui combattevamo.' : 'Stiamo avanzando: non è il momento di fermarsi.');
+    add(elapsed >= 3 ? clamp((still - 2) * 7, 0, 30) : 0, 'Il fronte è fermo da giorni e nessuno sta vincendo.');
+    add((foes.length - 1) * 12, 'Non possiamo combattere su troppi fronti.');
     add(nat.shortages.length * 8, 'Le nostre scorte sono allo stremo.');
-    add(n === 'aggressive' ? -15 : n === 'defensive' ? 12 : n === 'trader' ? 10 : 0, n === 'aggressive' ? 'Non ci accontentiamo di così poco.' : 'Preferiamo la stabilità alle conquiste.');
+    add({ aggressive: -10, balanced: 0, defensive: 10, trader: 10 }[who], who === 'aggressive' ? 'Non ci accontentiamo di così poco.' : 'Preferiamo la stabilità alle conquiste.');
     return done(10, 'Accettiamo la pace.', 'Respingiamo la vostra offerta di pace.');
   }
   const mates = [...(coalitionOf(s, me)?.members ?? [])].filter((x) => x !== me);

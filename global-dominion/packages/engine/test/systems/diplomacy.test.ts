@@ -4,7 +4,9 @@ import { createMiniWorld } from '@gd/shared/testing';
 vi.mock('../../src/military/index.ts', () => import('./fakeMilitary.ts'));
 import { GameEngine } from '../../src/core/engine.ts';
 import { captureProvince, coalitionOf, editRelation, getRelation, hasTreaty, isAtWar } from '../../src/core/helpers.ts';
+import { seekPeace } from '../../src/ai/economy/diplomacy.ts';
 import { evaluateProposal, topicOf } from '../../src/systems/dialogue.ts';
+import { underGrace } from '../../src/systems/diplomacy.ts';
 import { declareWar } from '../../src/systems/index.ts';
 import { memory } from '../../src/systems/memory.ts';
 
@@ -58,6 +60,63 @@ describe('guerra', () => {
   });
 });
 
+describe('fine delle guerre', () => {
+  /** Guerra AAA → BBB con forze, conquiste e giorni trascorsi a scelta; l'obiettivo di AAA è 2 province. */
+  const war = (o: { days: number; power?: [number, number]; taken?: number; still?: number }) => {
+    const e = game(); declareWar(e.ctx, 'AAA', 'BBB');
+    const m = memory(e.state), k = relationKey('AAA', 'BBB');
+    e.state.tick += Math.round(TICKS_PER_DAY * o.days);
+    m.strength = { AAA: o.power?.[0] ?? 100, BBB: o.power?.[1] ?? 100 }; m.warScore[k] = { AAA: o.taken ?? 0, BBB: 0 }; m.wars[k]!.side.AAA!.goal = 2; m.wars[k]!.moved = e.state.tick - Math.round(TICKS_PER_DAY * (o.still ?? 0));
+    const asks = (from: NationId, to: NationId) => evaluateProposal(e.ctx, { id: '', kind: 'peace', message: '', tick: 0, expiresTick: 0, from, to });
+    return { e, m, k, asks };
+  };
+  it('chi perde vuole la pace; chi vince la concede solo a obiettivo raggiunto', () => {
+    const going = war({ days: 3, power: [300, 100], taken: 1 });
+    expect(going.asks('AAA', 'BBB').accept).toBe(true); expect(going.asks('BBB', 'AAA').accept).toBe(false); expect(going.asks('BBB', 'AAA').text).toMatch(/Respingiamo/);
+    const sated = war({ days: 3, power: [300, 100], taken: 2 });
+    expect(sated.asks('BBB', 'AAA')).toMatchObject({ accept: true, text: expect.stringMatching(/ottenuto ciò per cui/) });
+  });
+  it('pace bianca quando il fronte è fermo, non quando la guerra è appena iniziata', () => {
+    const fresh = war({ days: 1.5, still: 1.5 }); expect(fresh.asks('AAA', 'BBB').accept || fresh.asks('BBB', 'AAA').accept).toBe(false);
+    const stuck = war({ days: 9, still: 9 }); expect(stuck.asks('AAA', 'BBB').accept && stuck.asks('BBB', 'AAA').accept).toBe(true);
+  });
+  it('perdite e morale basso stancano', () => {
+    const { e, m, k, asks } = war({ days: 4, still: 1 }), before = asks('AAA', 'BBB').score;
+    e.state.nations.BBB!.stats.unitsLost += Math.ceil(m.wars[k]!.side.BBB!.units / 2) + 4; expect(asks('AAA', 'BBB').score).toBeGreaterThan(before + 10);
+    const mid = asks('AAA', 'BBB').score; e.state.nations.BBB!.morale = 35; expect(asks('AAA', 'BBB').score).toBeGreaterThan(mid + 10);
+  });
+  it('l’obiettivo è limitato e cresce con l’indole', () => {
+    const goal = (who: 'aggressive' | 'trader') => { const e = game(); e.state.nations.AAA!.personality = who; declareWar(e.ctx, 'AAA', 'BBB'); return memory(e.state).wars[relationKey('AAA', 'BBB')]!.side.AAA!.goal; };
+    const all = Object.values(game().state.provinces).filter((p) => p.owner === 'BBB').length;
+    expect(goal('trader')).toBeGreaterThanOrEqual(1); expect(goal('aggressive')).toBeGreaterThanOrEqual(goal('trader')); expect(goal('aggressive')).toBeLessThan(all);
+  });
+  it('tra IA la pace si firma da sola e lascia una tregua', () => {
+    const { e, k } = war({ days: 9, still: 9 }); for (const n of ['AAA', 'BBB']) e.state.nations[n]!.human = false;
+    seekPeace(e.ctx, 'BBB'); expect(Object.values(e.state.proposals)).toHaveLength(1);
+    e.step(60); expect(isAtWar(e.state, 'AAA', 'BBB')).toBe(false); expect(hasTreaty(e.state, 'AAA', 'BBB', 'nonAggression')).toBe(true); expect(memory(e.state).wars[k]).toBeUndefined();
+  });
+  it('al giocatore arrivano offerte senza insistenza', () => {
+    const { e } = war({ days: 6, still: 6 }), at: number[] = [];
+    for (let h = 0; h < 24 * 12; h++) { // sempre respinte
+      seekPeace(e.ctx, 'BBB');
+      for (const p of Object.values(e.state.proposals)) if (p.to === 'AAA' && p.kind === 'peace') { at.push(h / 24); go(e, 'AAA', { type: 'respond', proposalId: p.id, accept: false }); }
+      e.state.tick += 30;
+    }
+    expect(at.length).toBeGreaterThanOrEqual(3); expect(at.length).toBeLessThanOrEqual(5); expect(at[1]! - at[0]!).toBeGreaterThanOrEqual(2.5); expect(at[3]! - at[2]!).toBeGreaterThanOrEqual(4);
+  });
+  it('nei primi giorni il giocatore è protetto, salvo ostilità profonda o guerre aperte da lui', () => {
+    const e = game(), at = (day: number) => { e.state.tick = (day - 1) * TICKS_PER_DAY; return underGrace(e.ctx, 'BBB', 'AAA'); };
+    expect([at(4), at(5)]).toEqual([true, false]); e.state.settings.difficulty = 'easy'; expect([at(7), at(8)]).toEqual([true, false]);
+    expect(underGrace(e.ctx, 'BBB', 'CCC')).toBe(false); // vale solo per gli umani
+    at(3); op(e, 'AAA', 'BBB', -80); expect(at(3)).toBe(false); op(e, 'AAA', 'BBB', 0); expect(at(3)).toBe(true);
+    declareWar(e.ctx, 'AAA', 'CCC'); expect(at(3)).toBe(false);
+  });
+  it('un salvataggio senza contabilità di guerra resta valido', () => {
+    const { e, asks } = war({ days: 9, still: 9 }); delete (memory(e.state) as Partial<ReturnType<typeof memory>>).wars;
+    expect(Number.isFinite(asks('AAA', 'BBB').score)).toBe(true); expect(() => captureProvince(e.ctx, 'BBB-02', 'AAA')).not.toThrow();
+  });
+});
+
 describe('proposte', () => {
   it('l’IA accetta da un amico, rifiuta da un ostile e spiega perché', () => {
     const e = game(); op(e, 'AAA', 'BBB', 60); op(e, 'AAA', 'CCC', -60);
@@ -66,11 +125,6 @@ describe('proposte', () => {
     e.step(30);
     expect(hasTreaty(e.state, 'AAA', 'BBB', 'nonAggression')).toBe(true); expect(hasTreaty(e.state, 'AAA', 'CCC', 'nonAggression')).toBe(false); expect(e.state.proposals).toEqual({});
     const m = Object.fromEntries(e.state.messages.map((x) => [x.from, x.text])); expect(m.BBB).toMatch(/Firmiamo/); expect(m.CCC).toMatch(/Niente patto.*diffidenza/);
-  });
-  it('accetta la pace chi sta perdendo, la respinge chi avanza', () => {
-    const e = game(); declareWar(e.ctx, 'AAA', 'BBB'); const m = memory(e.state); m.strength = { AAA: 300, BBB: 100 }; m.warScore[relationKey('AAA', 'BBB')] = { AAA: 2, BBB: 0 };
-    const p = { id: '', kind: 'peace' as const, message: '', tick: 0, expiresTick: 0 }; e.state.tick += TICKS_PER_DAY * 2;
-    expect(evaluateProposal(e.ctx, { ...p, from: 'AAA', to: 'BBB' }).accept).toBe(true); expect(evaluateProposal(e.ctx, { ...p, from: 'BBB', to: 'AAA' }).accept).toBe(false);
   });
   it('scade dopo due giorni se il destinatario umano non risponde', () => {
     const e = game(); go(e, 'BBB', { type: 'propose', to: 'AAA', kind: 'treaty', treaty: 'rightOfWay' });

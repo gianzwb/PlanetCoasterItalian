@@ -1,5 +1,5 @@
 import {
-  RESOURCE_IDS, days, relationKey, type Coalition, type NationId, type Proposal, type Relation, type ResourceBundle, type TradeTerms, type TreatyType,
+  RESOURCE_IDS, days, relationKey, tickToDay, type Coalition, type NationId, type Proposal, type Relation, type ResourceBundle, type TradeTerms, type TreatyType,
 } from '@gd/shared';
 import { OK, fail, type CommandHandlers, type Ctx, type EngineSystem } from '../core/context.ts';
 import { areAllied, canAfford, coalitionOf, editRelation, getRelation, hasTreaty, isAtWar } from '../core/helpers.ts';
@@ -8,7 +8,7 @@ import { militaryStrength } from '../military/index.ts';
 import { evaluateProposal, proposalText, queueReply } from './dialogue.ts';
 import { BLOCS, PAIRS } from './geopolitics.ts';
 import { shockPrice } from './market.ts';
-import { foesOf, bundleText, clamp, invalidateWars, isHuman, memory, nameOf, notify, ownedProvinces } from './memory.ts';
+import { foesOf, bundleText, clamp, invalidateWars, isHuman, memory, nameOf, notify, ownedProvinces, type WarRecord } from './memory.ts';
 import { Names } from './text.ts';
 
 export const MAX_COALITION = 5;
@@ -55,8 +55,35 @@ function severTies(ctx: Ctx, a: NationId, b: NationId): void {
   for (const id in s.tradeDeals) if (pair(s.tradeDeals[id]!.a, s.tradeDeals[id]!.b)) delete s.tradeDeals[id];
   for (const id in s.proposals) if (pair(s.proposals[id]!.from, s.proposals[id]!.to)) delete s.proposals[id];
 }
+const unitsOf = (ctx: Ctx, n: NationId): number => { let k = 0; for (const id in ctx.state.armies) { const a = ctx.state.armies[id]!; if (a.owner === n) for (const u of a.units) k += u.count; } return k; };
+/**
+ * Province che bastano a `n` per dirsi soddisfatta: dipende da indole, forze e dimensioni dell'avversario.
+ * Chi si difende vuole soprattutto fermare l'altro. Solo un odio profondo punta alla resa totale.
+ */
+function warGoal(ctx: Ctx, n: NationId, foe: NationId, attacker: boolean, hatred: number): number {
+  const theirs = ownedProvinces(ctx.state, foe).length, who = ctx.state.nations[n]!.personality;
+  if (attacker && who === 'aggressive' && hatred < -60) return theirs;
+  const appetite = (who === 'aggressive' ? 5 : who === 'balanced' ? 3 : 1.5) * clamp(strengthRatio(ctx, n, foe), 0.6, 2), share = who === 'aggressive' ? 0.7 : 0.45;
+  return Math.max(1, Math.round(attacker ? Math.min(appetite, theirs * share) : Math.min(appetite / 2, theirs * share)));
+}
+export function openRecord(ctx: Ctx, by: NationId, other: NationId, hatred = 0): WarRecord {
+  const side = (n: NationId, foe: NationId) => ({ provinces: ownedProvinces(ctx.state, n).length, units: unitsOf(ctx, n), lost: ctx.state.nations[n]!.stats.unitsLost, goal: warGoal(ctx, n, foe, n === by, hatred) });
+  return { by, side: { [by]: side(by, other), [other]: side(other, by) }, moved: ctx.state.tick };
+}
+/** Tregua dopo una guerra: nessuna nazione IA riapre lo stesso conflitto prima di questi giorni. */
+export const TRUCE_DAYS = 14;
+/**
+ * Nei primi giorni il giocatore non subisce aggressioni dall'IA, salvo rapporti pessimi o se è stato lui a cominciare
+ * una guerra. `true` = la nazione umana è protetta da `from`.
+ */
+export function underGrace(ctx: Ctx, from: NationId, human: NationId): boolean {
+  const s = ctx.state;
+  if (!isHuman(s, human) || tickToDay(s.tick) >= { easy: 8, normal: 5, hard: 4 }[s.settings.difficulty]) return false;
+  return !memory(s).provoked?.[human] && getRelation(s, from, human).opinion > -70;
+}
 function startWar(ctx: Ctx, a: NationId, b: NationId): void {
   const s = ctx.state, r = editRelation(s, a, b), key = relationKey(a, b), m = memory(s);
+  m.wars[key] = openRecord(ctx, a, b, r.opinion);
   r.war = true; r.treaties = []; r.sinceTick = s.tick; r.opinion = Math.max(-100, Math.min(r.opinion, -40) - 25);
   m.warScore[key] = { [a]: 0, [b]: 0 };
   delete m.brokenPact[key];
@@ -82,6 +109,7 @@ export function declareWar(ctx: Ctx, attacker: NationId, target: NationId): void
     }
   }
   startWar(ctx, attacker, target);
+  if (isHuman(s, attacker)) (m.provoked ??= {})[attacker] = true;
   addReputation(ctx, attacker, (provoked ? -4 : -10) + (betrayal ? -20 : 0));
   moraleShift(ctx, attacker, betrayal ? -7 : -2);
   // clausola difensiva: la coalizione dell'aggredito entra in guerra
@@ -104,7 +132,7 @@ export function declareWar(ctx: Ctx, attacker: NationId, target: NationId): void
 function endWar(ctx: Ctx, a: NationId, b: NationId): void {
   const s = ctx.state, r = editRelation(s, a, b), m = memory(s);
   r.war = false; r.sinceTick = s.tick; r.opinion = Math.max(r.opinion, -45) + 10; r.treaties = ['nonAggression'];
-  delete m.warScore[relationKey(a, b)]; delete m.joinedFor[`${a}|${b}`]; delete m.joinedFor[`${b}|${a}`];
+  delete m.warScore[relationKey(a, b)]; delete m.wars[relationKey(a, b)]; delete m.joinedFor[`${a}|${b}`]; delete m.joinedFor[`${b}|${a}`];
   severTies(ctx, a, b);
   invalidateWars(s);
 }
@@ -399,15 +427,16 @@ export const diplomacySystem: EngineSystem = {
   },
   daily(ctx) { runDeals(ctx); warOpinions(ctx); driftOpinions(ctx); },
   onProvinceCaptured(ctx, _p, from, to) {
-    const w = memory(ctx.state).warScore[relationKey(from, to)];
+    const m = memory(ctx.state), k = relationKey(from, to), w = m.warScore[k];
     if (w) w[to] = (w[to] ?? 0) + 1;
+    if (m.wars[k]) m.wars[k]!.moved = ctx.state.tick;
   },
   onNationDefeated(ctx, n) {
     const s = ctx.state, m = memory(s);
     leaveCoalition(ctx, n, true);
     for (const id in s.proposals) if (s.proposals[id]!.from === n || s.proposals[id]!.to === n) delete s.proposals[id];
     for (const id in s.tradeDeals) if (s.tradeDeals[id]!.a === n || s.tradeDeals[id]!.b === n) delete s.tradeDeals[id];
-    for (const map of [s.relations, m.warScore, m.joinedFor, m.brokenPact] as Record<string, unknown>[]) for (const k of Object.keys(map)) if (k.split('|').includes(n)) delete map[k];
+    for (const map of [s.relations, m.warScore, m.wars, m.joinedFor, m.brokenPact] as Record<string, unknown>[]) for (const k of Object.keys(map)) if (k.split('|').includes(n)) delete map[k];
     m.replies = m.replies.filter((r) => r.from !== n && r.to !== n);
     invalidateWars(s);
   },

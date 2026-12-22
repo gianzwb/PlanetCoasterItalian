@@ -5,3 +5,5 @@ rasterio
 scipy
 scikit-image
 numba
+opencv-python-headless
+fonttools

@@ -7,6 +7,7 @@ from shapely.geometry import Point, MultiPolygon
 from shapely.ops import polylabel
 from common import *
 from config import *
+from glyphs import san
 from nav import TERR, terrain_grid, cell
 
 
@@ -178,7 +179,7 @@ def build():
         # nome coerente con la città principale quando la provincia porta il nome di un centro minore
         if any(q['name'] == p['name'] and q['pop'] < p['citypop'] * .6 for q in p['places']) and p['city'] not in [P[k]['name'] for k in byn[n]] and len(byn[n]) > 1: p['name'] = p['city']
         a = p['geom'].contains(Point(p['lab']))
-        d = dict(id=p['id'], index=idx[i], nationId=pid(n), name=p['name'], cityName=p['city'], center=nodes[p['ln']]['pos'], label=rnd(p['lab']), bbox=bbox(p['geom']), area=round(p['area']), population=int(round(p['pop'], -3)) or 1000,
+        d = dict(id=p['id'], index=idx[i], nationId=pid(n), name=san(p['name']), cityName=san(p['city']), center=nodes[p['ln']]['pos'], label=rnd(p['lab']), bbox=bbox(p['geom']), area=round(p['area']), population=int(round(p['pop'], -3)) or 1000,
                  terrain=TERR[p['terrain']], isCapital=p['cap'], isCity=p['tier'] > 0, cityTier=p['tier'], coastal=bool(p['port']), resource=p['resource'],
                  victoryPoints=VP[p['tier']] + ([0, 12, 8, 5, 3, 1][tier[n]] if p['cap'] else 0) + (4 if p['strategic'] else 0), adjacent=sorted(P[j]['id'] for j in adj[i]), landNode=p['ln'],
                  hasAirport=len(atree.query(p['geom'], 'contains')) > 0)

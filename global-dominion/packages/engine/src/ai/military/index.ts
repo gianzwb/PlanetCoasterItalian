@@ -13,6 +13,8 @@ const WAR_PERIOD = 60, PEACE_PERIOD = 300;
 /** Si ragiona a gruppi ogni pochi tick: la fotografia del mondo si paga una volta sola. */
 const THINK_STEP = 3;
 const MAX_STACK = 12;
+/** Sosta nelle province appena conquistate (tick). */
+const CONSOLIDATE = 720;
 /** Raggio d'azione oltremare per fascia (km). */
 const OVERSEAS = [0, 12000, 6000, 3000, 1500, 700];
 
@@ -75,12 +77,17 @@ function homeOf(m: Mind, a: ArmyX): number {
   for (const p of m.own) { const d = haversineKm(a.pos, m.s.st.provs[p]!.center); if (d < bd) { bd = d; best = p; } }
   return best;
 }
+/** Ha senso restare presso un alleato solo se combatte un nostro nemico. */
+function useful(m: Mind, p: number): boolean {
+  const o = m.s.st.nationIds[m.s.owner[p]!]!;
+  return friends(m.ctx, m.n, o) && m.foes.some((f) => atWar(m.ctx, o, f));
+}
 /** Truppe rimaste in terra altrui o in mare dopo la fine delle ostilità: si torna a casa. */
 function comeHome(m: Mind): void {
   for (const a of m.land) {
     if (!idle(a) || m.orders <= 0) continue;
     const p = provOf(m, a);
-    if (!a.embarked && p >= 0 && (friends(m.ctx, m.n, m.s.st.nationIds[m.s.owner[p]!]!) || isFoe(m, p))) continue;
+    if (!a.embarked && p >= 0 && (isMine(m, p) || isFoe(m, p) || useful(m, p))) continue;
     if (a.embarked && a.node !== null && m.ctx.world.nodes[a.node]!.kind === 'port' && p >= 0 && isMine(m, p)) { go(m, [a], p); continue; }
     const h = homeOf(m, a);
     if (h >= 0) go(m, [a], h);
@@ -155,7 +162,12 @@ function wage(m: Mind): void {
     if (dest) { const d = st.provIdx.get(dest)!; inbound.set(d, (inbound.get(d) ?? 0) + m.pow.get(a)!); continue; }
     if (!idle(a) || a.embarked || condition(a) < 0.45) continue;
     const p = provOf(m, a);
-    if (p >= 0) { const l = local.get(p); if (l) l.push(a); else local.set(p, [a]); }
+    if (p < 0) continue;
+    // dopo una conquista si consolida: presidio, riordino e rifornimenti prima di riprendere l'avanzata
+    const taken = ctx.state.provinces[provId(m, p)]!.capturedTick;
+    if (taken >= 0 && ctx.state.tick - taken < CONSOLIDATE) continue;
+    const l = local.get(p);
+    if (l) l.push(a); else local.set(p, [a]);
   }
   const force = (p: number) => (local.get(p) ?? []).reduce((x, a) => x + m.pow.get(a)!, 0);
   const bold = { aggressive: 1.15, balanced: 1.35, trader: 1.5, defensive: 1.6 }[ctx.state.nations[m.n]!.personality];

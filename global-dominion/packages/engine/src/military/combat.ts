@@ -144,6 +144,7 @@ export function engage(ctx: Ctx, a: ArmyX, d: ArmyX): void {
 export function leaveBattle(ctx: Ctx, a: Army): void {
   const b = a.battleId ? ctx.state.battles[a.battleId] : undefined;
   a.battleId = null;
+  reschedule(ctx, a); // il tempo passato in battaglia sposta l'arrivo
   if (!b) return;
   b.attackers = b.attackers.filter((x) => x !== a.id); b.defenders = b.defenders.filter((x) => x !== a.id);
 }

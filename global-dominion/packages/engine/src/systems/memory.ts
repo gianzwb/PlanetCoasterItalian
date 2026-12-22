@@ -1,4 +1,4 @@
-import { type ArmyId, type GameState, type NationId, type ProvinceId, type ResourceBundle, type TradableId, type UnitTypeId } from '@gd/shared';
+import { type ArmyId, type GameState, type NationId, type ProvinceId, ProvinceState, type ResourceBundle, type TradableId, type UnitTypeId } from '@gd/shared';
 import type { ModifierKey } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { provincesOf } from '../core/helpers.ts';
@@ -79,6 +79,13 @@ export function ownedProvinces(s: GameState, n: NationId): readonly ProvinceId[]
   return d.owners[n] ?? [];
 }
 export const invalidateOwners = (s: GameState): void => { of(s).owners = null; };
+const lists = new WeakMap<GameState, readonly ProvinceState[]>();
+/** Tutte le province in ordine stabile: gli oggetti non vengono mai sostituiti, quindi l'elenco vale per tutta la partita. */
+export function provinceList(s: GameState): readonly ProvinceState[] {
+  let l = lists.get(s);
+  if (!l) lists.set(s, (l = Object.values(s.provinces)));
+  return l;
+}
 /** Armate per nazione al tick corrente (indicativo: può includere armate appena distrutte). */
 export function armiesByNation(s: GameState, n: NationId): readonly ArmyId[] {
   const d = of(s);

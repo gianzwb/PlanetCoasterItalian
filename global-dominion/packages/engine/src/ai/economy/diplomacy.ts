@@ -40,10 +40,13 @@ function seekPeace(ctx: Ctx, n: NationId, foes: readonly NationId[]): void {
 function considerWar(ctx: Ctx, n: NationId, foes: readonly NationId[]): void {
   const s = ctx.state, nat = s.nations[n]!, day = tickToDay(s.tick), hard = s.settings.difficulty === 'hard', easy = s.settings.difficulty === 'easy';
   if (day < 4 || nat.morale < 48 || nat.shortages.length || foes.length > (nat.personality === 'aggressive' ? 1 : 0)) return;
-  const base = { aggressive: 0.1, balanced: 0.03, defensive: 0.008, trader: 0.006 }[nat.personality] * (hard ? 1.5 : easy ? 0.6 : 1);
+  // dopo un conflitto serve tempo per riorganizzarsi: nessuno passa da una guerra all'altra senza pause
+  const mem = aiMemory(s, n), rest = nat.personality === 'aggressive' ? 9 : 18;
+  if (typeof mem.lastWar === 'number' && s.tick - mem.lastWar < days(rest)) return;
+  const base = { aggressive: 0.035, balanced: 0.009, defensive: 0.002, trader: 0.0015 }[nat.personality] * (hard ? 1.5 : easy ? 0.6 : 1);
   let wars = 0;
   for (const k in s.relations) if (s.relations[k]!.war) wars++;
-  const calm = wars > 14 ? 0.25 : 1; // il mondo non deve bruciare tutto insieme
+  const calm = wars > 10 ? 0.25 : 1; // il mondo non deve bruciare tutto insieme
   for (const t of warTargets(ctx, n)) {
     if (isAtWar(s, n, t.id) || areAllied(s, n, t.id)) continue;
     const op = getRelation(s, n, t.id).opinion, human = isHuman(s, t.id);
@@ -60,7 +63,7 @@ function considerWar(ctx: Ctx, n: NationId, foes: readonly NationId[]): void {
       return;
     }
     if (human) pushMessage(ctx, n, t.id, pick(ctx, ['La nostra pazienza è finita. Da questo momento siamo in guerra.', 'Avete ignorato ogni avvertimento. Ora parleranno le armi.', 'I nostri interessi non possono più attendere. Le truppe hanno ricevuto l’ordine.']));
-    ctx.dispatch(n, { type: 'declareWar', target: t.id });
+    if (ctx.dispatch(n, { type: 'declareWar', target: t.id }).ok) mem.lastWar = s.tick;
     return;
   }
 }

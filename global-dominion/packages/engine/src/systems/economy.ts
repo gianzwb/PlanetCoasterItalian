@@ -12,6 +12,8 @@ const RESOURCE_SCALE = [280, 560, 900, 1300]; // per cityTier, al giorno
 const DEVELOPMENT = [1, 1.25, 1.1, 1, 0.85, 0.75]; // per fascia della nazione
 /** Quota di risorse prodotte ovunque, oltre a quella principale: nessuno parte da zero assoluto. */
 const BASELINE: Partial<Record<ResourceId, number>> = { food: 0.3, materials: 0.26, oil: 0.1, electronics: 0.08, rareEarths: 0.03 };
+/** Resa relativa di ogni risorsa: tarata sui consumi reali di eserciti e cantieri (vedi test/systems/balance.mts). */
+const YIELD: Partial<Record<ResourceId, number>> = { food: 0.65, materials: 1.9, oil: 1.6, electronics: 1.5, rareEarths: 1.2 };
 export const nationMoney = (gdp: number): number => Math.max(500, 6.2 * Math.sqrt(Math.max(0, gdp)));
 
 const potentials = new WeakMap<WorldIndex, Map<ProvinceId, Resources>>();
@@ -27,10 +29,10 @@ export function potential(world: WorldIndex, id: ProvinceId): Resources {
       ps.forEach((p, i) => {
         const scale = RESOURCE_SCALE[p.cityTier]! * DEVELOPMENT[n.tier]!;
         const r = emptyResources();
-        for (const k in BASELINE) r[k as ResourceId] += scale * BASELINE[k as ResourceId]!;
+        for (const k in BASELINE) r[k as ResourceId] += scale * BASELINE[k as ResourceId]! * (YIELD[k as ResourceId] ?? 1);
         r.money += (money * weight[i]!) / total;
-        r.manpower += 60 + 90 * Math.pow(Math.max(0, p.population) / 1e6, 0.6);
-        r[p.resource] += scale * (p.resource === 'money' ? 0.9 : p.resource === 'manpower' ? 0.5 : 1);
+        r.manpower += 45 + 65 * Math.pow(Math.max(0, p.population) / 1e6, 0.6);
+        r[p.resource] += scale * (p.resource === 'money' ? 0.9 : p.resource === 'manpower' ? 0.4 : YIELD[p.resource] ?? 1);
         m!.set(p.id, r);
       });
     }

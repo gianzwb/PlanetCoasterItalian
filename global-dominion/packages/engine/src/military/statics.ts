@@ -1,0 +1,88 @@
+// Indici statici derivati dai dati del mondo: ricalcolabili in ogni momento, mai salvati.
+import { bearing, haversineKm, lerpLngLat, type LngLat, type NavEdge, type ProvinceStatic } from '@gd/shared';
+import { PointGrid } from './grid.ts';
+import type { WorldIndex } from '../core/worldIndex.ts';
+
+export const EARTH_R = 6371;
+const RAD = Math.PI / 180;
+
+export interface Statics {
+  n: number;
+  /** Vettori unitari dei nodi: la corda fra due punti è un'euristica ammissibile e veloce. */
+  ux: Float64Array; uy: Float64Array; uz: Float64Array;
+  kind: Uint8Array; // 0 terra, 1 mare, 2 porto
+  nodeProv: Int32Array; // indice provincia o -1
+  adjStart: Int32Array; adjEdge: Int32Array; adjNode: Int32Array;
+  provs: ProvinceStatic[];
+  provIdx: Map<string, number>;
+  provAdj: Int32Array[]; // confinanti (indici)
+  nationIds: string[];
+  nationIdx: Map<string, number>;
+  /** Raggio di avvistamento passivo di ogni provincia. */
+  provSight: Float64Array;
+  provGrid: PointGrid<{ pos: LngLat; i: number }>;
+  cum: (Float64Array | undefined)[];
+}
+const cache = new WeakMap<WorldIndex, Statics>();
+
+export function statics(world: WorldIndex): Statics {
+  const hit = cache.get(world);
+  if (hit) return hit;
+  const { nodes, edges } = world, n = nodes.length, provs = world.data.provinces;
+  const provIdx = new Map(provs.map((p, i) => [p.id, i]));
+  const s: Statics = {
+    n, ux: new Float64Array(n), uy: new Float64Array(n), uz: new Float64Array(n), kind: new Uint8Array(n), nodeProv: new Int32Array(n).fill(-1),
+    adjStart: new Int32Array(n + 1), adjEdge: new Int32Array(edges.length * 2), adjNode: new Int32Array(edges.length * 2),
+    provs, provIdx, provAdj: provs.map((p) => Int32Array.from(p.adjacent.map((id) => provIdx.get(id) ?? -1).filter((i) => i >= 0))),
+    nationIds: world.data.nations.map((x) => x.id), nationIdx: new Map(world.data.nations.map((x, i) => [x.id, i])),
+    provSight: Float64Array.from(provs, (p) => Math.min(320, Math.max(90, Math.sqrt(Math.max(1, p.area) / Math.PI) * 1.6))),
+    provGrid: new PointGrid(), cum: new Array(edges.length),
+  };
+  for (let i = 0; i < n; i++) {
+    const nd = nodes[i]!, la = nd.pos[1] * RAD, lo = nd.pos[0] * RAD, c = Math.cos(la);
+    s.ux[i] = c * Math.cos(lo); s.uy[i] = c * Math.sin(lo); s.uz[i] = Math.sin(la);
+    s.kind[i] = nd.kind === 'land' ? 0 : nd.kind === 'sea' ? 1 : 2;
+    if (nd.provinceId !== undefined) s.nodeProv[i] = provIdx.get(nd.provinceId) ?? -1;
+  }
+  s.provGrid.build(provs.map((p, i) => ({ pos: p.center, i })));
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    s.adjStart[i] = k;
+    for (const e of world.adjacency[i]!) { s.adjEdge[k] = e.id; s.adjNode[k++] = e.a === i ? e.b : e.a; }
+  }
+  s.adjStart[n] = k;
+  cache.set(world, s);
+  return s;
+}
+
+function cumOf(s: Statics, e: NavEdge): Float64Array {
+  let c = s.cum[e.id];
+  if (!c) {
+    c = new Float64Array(e.geom.length);
+    for (let i = 1; i < e.geom.length; i++) c[i] = c[i - 1]! + haversineKm(e.geom[i - 1]!, e.geom[i]!);
+    s.cum[e.id] = c;
+  }
+  return c;
+}
+/** Lunghezza dell'arco: mai nulla, per evitare velocità infinite. */
+export const edgeKm = (e: NavEdge): number => Math.max(0.5, e.km);
+
+/** Punto dell'arco a `km` da e.a, con direzione a→b. */
+export function pointOnEdge(s: Statics, e: NavEdge, km: number): { pos: LngLat; heading: number } {
+  const c = cumOf(s, e), last = c.length - 1, d = Math.min(1, Math.max(0, km / edgeKm(e))) * c[last]!;
+  let lo = 1, hi = last;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (c[m]! < d) lo = m + 1; else hi = m; }
+  const a = e.geom[lo - 1]!, b = e.geom[lo]!, seg = c[lo]! - c[lo - 1]!;
+  return { pos: seg > 0 ? lerpLngLat(a, b, (d - c[lo - 1]!) / seg) : [b[0], b[1]], heading: bearing(a, b) };
+}
+/** Geometria dell'arco fra due distanze da e.a (in ordine inverso se from > to). */
+export function sliceEdge(s: Statics, e: NavEdge, from: number, to: number): LngLat[] {
+  const c = cumOf(s, e), scale = c[c.length - 1]! / edgeKm(e), lo = Math.min(from, to) * scale, hi = Math.max(from, to) * scale;
+  const out: LngLat[] = [pointOnEdge(s, e, Math.min(from, to)).pos];
+  for (let i = 0; i < c.length; i++) if (c[i]! > lo + 1e-6 && c[i]! < hi - 1e-6) out.push([e.geom[i]![0], e.geom[i]![1]]);
+  out.push(pointOnEdge(s, e, Math.max(from, to)).pos);
+  return from <= to ? out : out.reverse();
+}
+
+/** Distanza rapida (haversine senza allocazioni). */
+export const dist = haversineKm;

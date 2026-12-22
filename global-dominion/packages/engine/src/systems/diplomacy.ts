@@ -2,13 +2,13 @@ import {
   RESOURCE_IDS, days, relationKey, type Coalition, type NationId, type Proposal, type Relation, type ResourceBundle, type TradeTerms, type TreatyType,
 } from '@gd/shared';
 import { OK, fail, type CommandHandlers, type Ctx, type EngineSystem } from '../core/context.ts';
-import { areAllied, canAfford, coalitionOf, editRelation, enemiesOf, getRelation, hasTreaty, isAtWar } from '../core/helpers.ts';
+import { areAllied, canAfford, coalitionOf, editRelation, getRelation, hasTreaty, isAtWar } from '../core/helpers.ts';
 import type { CommandResult } from '../core/types.ts';
 import { militaryStrength } from '../military/index.ts';
 import { evaluateProposal, proposalText, queueReply } from './dialogue.ts';
 import { BLOCS, PAIRS } from './geopolitics.ts';
 import { shockPrice } from './market.ts';
-import { bundleText, clamp, isHuman, memory, nameOf, notify, ownedProvinces } from './memory.ts';
+import { foesOf, bundleText, clamp, invalidateWars, isHuman, memory, nameOf, notify, ownedProvinces } from './memory.ts';
 import { Names } from './text.ts';
 
 export const MAX_COALITION = 5;
@@ -61,6 +61,7 @@ function startWar(ctx: Ctx, a: NationId, b: NationId): void {
   m.warScore[key] = { [a]: 0, [b]: 0 };
   delete m.brokenPact[key];
   severTies(ctx, a, b);
+  invalidateWars(s);
 }
 /** Dichiara guerra con tutte le conseguenze diplomatiche. Usata anche dal movimento militare. */
 export function declareWar(ctx: Ctx, attacker: NationId, target: NationId): void {
@@ -77,7 +78,7 @@ export function declareWar(ctx: Ctx, attacker: NationId, target: NationId): void
     if (!isAtWar(s, x, attacker)) {
       if (o > 20) shiftOpinion(ctx, x, attacker, -Math.round(o * (betrayal ? 0.4 : 0.25)));
       else if (o < -40) shiftOpinion(ctx, x, attacker, 5);
-      if (betrayal && getRelation(s, x, attacker).opinion !== 0) shiftOpinion(ctx, x, attacker, -10);
+      if (betrayal && o >= -40 && getRelation(s, x, attacker).opinion !== 0) shiftOpinion(ctx, x, attacker, -10);
     }
   }
   startWar(ctx, attacker, target);
@@ -105,6 +106,7 @@ function endWar(ctx: Ctx, a: NationId, b: NationId): void {
   r.war = false; r.sinceTick = s.tick; r.opinion = Math.max(r.opinion, -45) + 10; r.treaties = ['nonAggression'];
   delete m.warScore[relationKey(a, b)]; delete m.joinedFor[`${a}|${b}`]; delete m.joinedFor[`${b}|${a}`];
   severTies(ctx, a, b);
+  invalidateWars(s);
 }
 export function makePeace(ctx: Ctx, a: NationId, b: NationId): void {
   const s = ctx.state, m = memory(s), N = new Names(ctx);
@@ -375,8 +377,8 @@ function warOpinions(ctx: Ctx): void {
   const s = ctx.state;
   for (const n in s.nations) {
     if (!s.nations[n]!.alive) continue;
-    const foes = enemiesOf(s, n);
-    for (const f of foes) for (const x of enemiesOf(s, f)) if (x > n && !isAtWar(s, x, n) && getRelation(s, x, n).opinion < 60) shiftOpinion(ctx, x, n, 1.5);
+    const foes = foesOf(s, n);
+    for (const f of foes) for (const x of foesOf(s, f)) if (x > n && !isAtWar(s, x, n) && getRelation(s, x, n).opinion < 60) shiftOpinion(ctx, x, n, 1.5);
   }
 }
 export function sampleStrength(ctx: Ctx): void {
@@ -407,5 +409,6 @@ export const diplomacySystem: EngineSystem = {
     for (const id in s.tradeDeals) if (s.tradeDeals[id]!.a === n || s.tradeDeals[id]!.b === n) delete s.tradeDeals[id];
     for (const map of [s.relations, m.warScore, m.joinedFor, m.brokenPact] as Record<string, unknown>[]) for (const k of Object.keys(map)) if (k.split('|').includes(n)) delete map[k];
     m.replies = m.replies.filter((r) => r.from !== n && r.to !== n);
+    invalidateWars(s);
   },
 };

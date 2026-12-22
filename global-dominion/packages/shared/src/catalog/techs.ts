@@ -125,5 +125,13 @@ const ecoTechs: TechDef[] = eco.map(([key, level, name, description, effects, mi
 }));
 
 export const TECHS: Record<TechId, TechDef> = Object.fromEntries([...unitTechs, ...ecoTechs].map((t) => [t.id, t]));
+// una ricerca non può essere disponibile prima dei suoi prerequisiti
+const settled = new Set<TechId>();
+const settle = (id: TechId): number => {
+  const t = TECHS[id]!;
+  if (!settled.has(id)) { settled.add(id); t.minDay = Math.max(t.minDay, ...t.requires.map(settle)); }
+  return t.minDay;
+};
+for (const id in TECHS) settle(id);
 /** Tecnologie note a tutti all'inizio; le potenze maggiori ne ricevono altre in systems/init.ts. */
 export const STARTING_TECHS: TechId[] = (['infantry', 'recon_vehicle', 'towed_artillery', 'mbt', 'spaag', 'multirole', 'attack_heli', 'corvette', 'transport_ship'] as const).map((t) => unitTechId(t, 1));

@@ -2,9 +2,9 @@ import {
   RESOURCE_IDS, TRADABLE_IDS, relationKey, type NationId, type Proposal, type ResourceBundle, type TradableId, type TreatyType,
 } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
-import { areAllied, coalitionOf, enemiesOf, getRelation, isAtWar } from '../core/helpers.ts';
+import { areAllied, coalitionOf, getRelation, isAtWar } from '../core/helpers.ts';
 import { TREATY_NAME, joinError, reputation, strengthRatio } from './diplomacy.ts';
-import { bundleText, clamp, memory, pick, resourceName } from './memory.ts';
+import { foesOf, bundleText, clamp, memory, pick, resourceName } from './memory.ts';
 import { Names } from './text.ts';
 
 /* ───────────── Testo delle proposte ───────────── */
@@ -57,7 +57,7 @@ export function evaluateProposal(ctx: Ctx, p: Proposal): Verdict {
   const s = ctx.state, me = p.to, you = p.from, nat = s.nations[me]!, N = new Names(ctx), op = getRelation(s, me, you).opinion;
   const power = strengthRatio(ctx, you, me), rep = reputation(ctx, you), rs: Reason[] = [];
   const add = (w: number, t: string) => { if (w) rs.push([w, t]); };
-  const foes = enemiesOf(s, me), common = enemiesOf(s, you).filter((x) => foes.includes(x));
+  const foes = foesOf(s, me), common = foesOf(s, you).filter((x) => foes.includes(x));
   const done = (threshold: number, yes: string, no: string): Verdict => {
     const score = rs.reduce((a, [w]) => a + w, 0), accept = score >= threshold, why = strongest(rs, accept);
     return { accept, score, text: `${accept ? yes : no}${why ? ` ${why}` : ''}` };
@@ -106,7 +106,7 @@ export function evaluateProposal(ctx: Ctx, p: Proposal): Verdict {
       const worst = Math.min(...c!.members.map((x) => getRelation(s, me, x).opinion));
       add(worst < 0 ? worst : 0, 'Con alcuni membri della coalizione i rapporti sono pessimi.');
     }
-    const wars = enemiesOf(s, you).filter((x) => !foes.includes(x));
+    const wars = foesOf(s, you).filter((x) => !foes.includes(x));
     add(-14 * wars.length, wars[0] ? `Non vogliamo essere trascinati nella vostra guerra ${N.con(wars[0])}.` : '');
     add(power > 1.5 ? 10 : 0, 'La vostra protezione ci è utile.');
     add(foes.length && !common.length ? 8 : 0, 'Da soli siamo troppo esposti.');
@@ -148,7 +148,7 @@ export function queueReply(ctx: Ctx, human: NationId, ai: NationId, text: string
 }
 export function replyText(ctx: Ctx, human: NationId, ai: NationId, topic: Topic): string {
   const s = ctx.state, N = new Names(ctx), op = getRelation(s, human, ai).opinion, war = isAtWar(s, human, ai), ally = areAllied(s, human, ai);
-  const power = strengthRatio(ctx, human, ai), foes = enemiesOf(s, ai), me = N.the(ai), you = N.bare(human), one = (...a: string[]) => pick(ctx, a);
+  const power = strengthRatio(ctx, human, ai), foes = foesOf(s, ai), me = N.the(ai), you = N.bare(human), one = (...a: string[]) => pick(ctx, a);
   const mood = op >= 35 ? 'warm' : op <= -25 ? 'cold' : 'neutral';
   const spare = TRADABLE_IDS.filter((r) => s.nations[ai]!.resources[r] > s.nations[ai]!.capacity[r] * 0.55), want = TRADABLE_IDS.filter((r) => s.nations[ai]!.resources[r] < s.nations[ai]!.capacity[r] * 0.12);
   if (topic === 'insult') { // le offese pesano

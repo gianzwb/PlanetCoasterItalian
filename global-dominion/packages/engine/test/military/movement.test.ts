@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { haversineKm } from '@gd/shared';
+import { haversineKm, type Command } from '@gd/shared';
 import { createMiniWorld } from '@gd/shared/testing';
 import { editRelation } from '../../src/index.ts';
 import { findRoute, moverOf } from '../../src/military/pathfinding.ts';
@@ -65,7 +65,7 @@ describe('percorsi e movimento', () => {
   });
   it('in pace il territorio altrui è chiuso; diritto di passaggio e guerra lo aprono', () => {
     const e = game(), a = put(e, 'AAA', 'AAA-04', [['infantry', 2]]);
-    const cmd = { type: 'move', armyIds: [a.id], target: { provinceId: 'BBB-01' } } as const;
+    const cmd = { type: 'move', armyIds: [a.id], target: { provinceId: 'BBB-01' } } satisfies Command;
     const r = e.dispatch('AAA', cmd);
     expect(r).toMatchObject({ ok: false });
     expect((r as { error: string }).error).toContain('Beta');

@@ -1,4 +1,4 @@
-import { type ArmyId, type GameState, type NationId, type ProvinceId, ProvinceState, type ResourceBundle, type TradableId, type UnitTypeId } from '@gd/shared';
+import { type ArmyId, type GameState, type NationId, type ProvinceId, type ProvinceState, type ResourceBundle, type TradableId, type UnitTypeId } from '@gd/shared';
 import type { ModifierKey } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { provincesOf } from '../core/helpers.ts';

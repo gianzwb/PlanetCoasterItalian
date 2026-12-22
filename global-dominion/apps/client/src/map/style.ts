@@ -38,7 +38,7 @@ export function buildStyle(tileSize: number): StyleSpecification {
     // ── tinta politica dal proprietario attuale ──
     { id: 'tint', type: 'fill', source: 'prov', paint: {
       'fill-color': ['to-color', fs('c', '#888888')] as unknown as E, 'fill-antialias': false,
-      'fill-opacity': ['interpolate', ['linear'], ['zoom'], 1.5, .50, 3.5, .42, 5, .30, 6.5, .20, 8, .13] as unknown as E } },
+      'fill-opacity': ['interpolate', ['linear'], ['zoom'], 1.5, .46, 3.5, .36, 5, .27, 6.5, .18, 8, .12] as unknown as E } },
     { id: 'occupied', type: 'fill', source: 'prov', minzoom: 3, paint: { 'fill-pattern': 'p-hatch', 'fill-antialias': false, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 3, ['*', .22, fs('occ', 0)], 6, ['*', .34, fs('occ', 0)]] as unknown as E } },
     { id: 'hover', type: 'fill', source: 'prov', paint: { 'fill-color': '#fff6df', 'fill-opacity': ['*', .10, fs('h', 0)] as unknown as E } },
 
@@ -52,7 +52,7 @@ export function buildStyle(tileSize: number): StyleSpecification {
     })),
 
     // ── abitato ──
-    { id: 'urban', type: 'fill', source: 'urban', minzoom: 5, paint: { 'fill-color': '#93897a', 'fill-opacity': z(5, 0, 6, .55, 7.6, .75) } },
+    { id: 'urban', type: 'fill', source: 'urban', minzoom: 5.6, filter: ['>=', ['get', 'a'], ['step', ['zoom'], 120, 6.6, 40, 7.4, 0]] as unknown as FilterSpecification, paint: { 'fill-color': '#93897a', 'fill-opacity': z(5.6, 0, 6.6, .4, 7.6, .75) } },
     { id: 'urban-blocks', type: 'fill', source: 'urban', minzoom: 7.2, paint: { 'fill-pattern': 'p-urban', 'fill-opacity': z(7.2, 0, 8, .9) } },
     { id: 'urban-edge', type: 'line', source: 'urban', minzoom: 6.6, paint: { 'line-color': '#3b352d', 'line-width': 1, 'line-opacity': z(6.6, 0, 7.4, .5) } },
 
@@ -111,7 +111,7 @@ export function buildStyle(tileSize: number): StyleSpecification {
     { id: 'city-name', type: 'symbol', source: 'cities', minzoom: 3, filter: ['>=', ['zoom'], ['+', ['get', 'z'], .4]] as unknown as FilterSpecification,
       layout: { 'text-field': ['get', 'name'], 'text-font': ['match', ['get', 'cap'], 1, ['literal', ['gd-bold']], ['literal', ['gd-medium']]] as unknown as E,
         'text-size': ['interpolate', ['linear'], ['zoom'], 3, ['+', 9.5, ['*', .7, ['get', 't']]], 6, ['+', 11.5, ['*', 1.3, ['get', 't']]], 9, ['+', 14, ['*', 2, ['get', 't']]]] as unknown as E,
-        'text-anchor': 'top', 'text-offset': [0, .62], 'text-padding': 2, 'symbol-sort-key': ['get', 'o'] },
+        'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': .68, 'text-justify': 'auto', 'text-padding': 2, 'symbol-sort-key': ['get', 'o'] },
       paint: { 'text-color': ['match', ['get', 'cap'], 1, '#ffe9bd', '#fbf6e9'] as unknown as E, 'text-halo-color': HALO, 'text-halo-width': 1.35, 'text-halo-blur': .4 } },
     { id: 'buildings', type: 'symbol', source: 'buildings', minzoom: 6.4, layout: { 'icon-image': ['get', 'icon'], 'icon-size': z(6.4, .7, 9, 1.15), 'icon-offset': ['get', 'off'], 'icon-allow-overlap': true, 'icon-ignore-placement': true }, paint: { 'icon-opacity': z(6.4, 0, 6.9, 1) } },
     { id: 'nation-name', type: 'symbol', source: 'labels', maxzoom: 7, filter: and(['==', ['get', 'k'], 'nation'], ['==', ['geometry-type'], 'LineString'], ...(readable(.92, 8.5, 150) as unknown as unknown[]).slice(1)),
@@ -125,7 +125,9 @@ export function buildStyle(tileSize: number): StyleSpecification {
       base: { type: 'raster', tiles: [`${WORLD_BASE}tiles/{z}/{x}/{y}.webp`], tileSize, minzoom: 0, maxzoom: 5, attribution: 'Rilievo: Terrain Tiles (Mapzen, NASA SRTM, USGS, ETOPO1, GMTED2010, EU-DEM) · Dati: Natural Earth' },
       detail: { type: 'raster', tiles: [`${TILE_PROTOCOL}://{z}/{x}/{y}`], tileSize, minzoom: 6, maxzoom: 6 },
       prov: geo(EMPTY, { maxzoom: 12 }), borders: geo(EMPTY, { maxzoom: 12, tolerance: .25 }), hl: geo(EMPTY), sel: geo(EMPTY), nav: geo(EMPTY), cities: geo(EMPTY), provlab: geo(EMPTY), ports: geo(EMPTY), buildings: geo(EMPTY),
-      lakes: geo(EMPTY), rivers: geo(EMPTY), 'rivers-hi': geo(EMPTY), cover: geo(EMPTY), urban: geo(EMPTY), roads: geo(EMPTY), rails: geo(EMPTY), places: geo(EMPTY), labels: geo(`${WORLD_BASE}geo/labels.geojson`),
+      lakes: geo(EMPTY), rivers: geo(EMPTY), 'rivers-hi': geo(EMPTY), cover: geo(EMPTY), urban: geo(EMPTY), roads: geo(EMPTY), rails: geo(EMPTY), places: geo(EMPTY), 
+      // un'unica tessera: le etichette su linea non vengono spezzate né ripetute ai bordi
+      labels: geo(`${WORLD_BASE}geo/labels.geojson`, { maxzoom: 0, tolerance: 0 }),
     },
     layers,
   };

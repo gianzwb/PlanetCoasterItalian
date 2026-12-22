@@ -11,9 +11,12 @@ describe('IA militare', () => {
     const run = (seed: number) => {
       const e = game({ ai: true, armies: true, seed, human: 'EEE' });
       war(e, 'AAA', 'BBB');
-      const before = owners(e.state);
-      for (let d = 0; d < 20; d++) { e.step(720); expect(audit(e)).toEqual([]); }
-      expect(owners(e.state)).not.toBe(before);
+      // vantaggio netto: a forze pari è legittimo che il fronte regga e si firmi la pace
+      put(e, 'AAA', 'AAA-02', [['mbt', 6], ['infantry', 4]]); put(e, 'AAA', 'AAA-02', [['ifv', 4], ['infantry', 4]]);
+      const before = owners(e.state), taken = () => Object.values(e.state.provinces).filter((p) => p.id.startsWith('BBB') && p.owner === 'AAA').length;
+      let most = 0;
+      for (let d = 0; d < 20; d++) { e.step(720); expect(audit(e)).toEqual([]); most = Math.max(most, taken()); }
+      expect(owners(e.state)).not.toBe(before); expect(most).toBeGreaterThan(0);
       return JSON.stringify(e.state);
     };
     expect(run(11)).toBe(run(11));

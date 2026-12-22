@@ -87,12 +87,16 @@ const emptyGame = {
 };
 let host: GameHost | null = null;
 let seq = 1;
+/** off: nel menu; waiting: in attesa della prima vista completa; on: partita in corso. Scarta le viste in ritardo della partita precedente. */
+let stream: 'off' | 'waiting' | 'on' = 'off';
 const waiting = new Map<number, (v: never) => void>();
 const ask = <R,>(send: (id: number) => void): Promise<R> => new Promise<R>((resolve) => { const id = seq++; waiting.set(id, resolve as never); send(id); });
 const byId = <T extends { id: string }>(a: readonly T[]): Record<string, T> => Object.fromEntries(a.map((x) => [x.id, x]));
 
 export const useGame = create<GameStore>()((set, get) => {
   const applyView = (v: ViewUpdate, speed: GameSpeed) => {
+    if (stream === 'off' || (stream === 'waiting' && !v.full)) return;
+    stream = 'on';
     const s = get();
     const armies = byId(v.armies);
     const patch: Partial<GameStore> = {
@@ -139,10 +143,10 @@ export const useGame = create<GameStore>()((set, get) => {
         set({ world, nationById: byId(world.nations), provinceById: byId(world.provinces), phase: 'menu', error: null });
       } catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); }
     },
-    newGame: (options) => { set({ ...emptyGame }); send({ t: 'new', options }); },
-    loadGame: (save) => { set({ ...emptyGame }); send({ t: 'load', save }); },
+    newGame: (options) => { stream = 'waiting'; set({ ...emptyGame }); send({ t: 'new', options }); },
+    loadGame: (save) => { stream = 'waiting'; set({ ...emptyGame }); send({ t: 'load', save }); },
     requestSave: (name, auto = false) => ask((id) => send({ t: 'save', id, name, auto })),
-    exitToMenu: () => { send({ t: 'speed', speed: 0 }); set({ ...emptyGame, phase: 'menu' }); },
+    exitToMenu: () => { stream = 'off'; send({ t: 'speed', speed: 0 }); set({ ...emptyGame, phase: 'menu' }); },
     setSpeed: (speed) => { set({ speed }); send({ t: 'speed', speed }); },
     async command(command) {
       const r = await ask<CommandResult>((id) => send({ t: 'command', id, command }));

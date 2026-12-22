@@ -43,8 +43,11 @@ function play(): void {
 }
 report(0);
 let worst = 0;
+const swings: number[] = [], gone: number[] = [];
 const t0 = performance.now();
-for (let d = 1; d <= +days; d++) { const a = performance.now(); { if (process.env.ACTIVE) for (let k = 0; k < 12; k++) { play(); e.step(60); } else e.step(720); } worst = Math.max(worst, (performance.now() - a) / 720); if (d <= (process.env.DAILY ? 99 : 1) || d % 15 === 0 || d === +days) report(d); }
+for (let d = 1; d <= +days; d++) { const open = { ...s.market.prices }, a = performance.now(); { if (process.env.ACTIVE) for (let k = 0; k < 12; k++) { play(); e.step(60); } else e.step(720); } for (const r of TRADABLE_IDS) swings.push(Math.abs(s.market.prices[r] / open[r] - 1)); gone.push(Object.values(s.nations).filter((n) => !n.alive).length); worst = Math.max(worst, (performance.now() - a) / 720); if (d <= (process.env.DAILY ? 99 : 1) || d % 15 === 0 || d === +days) report(d); }
 for (const k in flows) { const x = flows[k]!; console.log(`   ${k}: ${f(x.n / +days, 1)}/g, denaro ${f(x.money / +days, 0)}/g, materiali ${f(x.materials / +days, 0)}/g, elettronica ${f(x.electronics / +days, 0)}/g, petrolio ${f(x.oil / +days, 0)}/g`); }
 if (process.env.ACTIVE) console.log('giocatore attivo: spese', JSON.stringify(spent, (_, v) => (typeof v === 'number' ? Math.round(v / +days) : v)), 'al giorno; rifiuti', JSON.stringify(blocked));
+const sw = [...swings].sort((a, b) => a - b);
+console.log(`variazione giornaliera dei prezzi: mediana ${f(100 * sw[sw.length >> 1]!, 1)}%, 95° percentile ${f(100 * sw[Math.floor(sw.length * 0.95)]!, 1)}%, massimo ${f(100 * sw.at(-1)!, 1)}%, primo giorno ${f(100 * Math.max(...swings.slice(0, 5)), 1)}%; eliminate a g15/30/45/60: ${[15, 30, 45, 60].map((d) => gone[d - 1] ?? '-').join('/')}`);
 console.log(`\n${f((performance.now() - t0) / 720 / +days, 3)} ms/tick (giorno peggiore ${f(worst, 3)}), salvataggio ${f(JSON.stringify(s).length / 1e6)} MB; per sistema: ${[...cost].map(([k, v]) => `${k} ${f(v / s.tick, 3)}`).join(', ')}`);

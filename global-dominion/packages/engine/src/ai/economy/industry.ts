@@ -3,7 +3,7 @@ import {
 } from '@gd/shared';
 import type { Ctx } from '../../core/context.ts';
 import { canAfford, isAtWar, unitLevel } from '../../core/helpers.ts';
-import { foesOf, aiMemory, armiesByNation, ownedProvinces } from '../../systems/memory.ts';
+import { foesOf, aiMemory, ownedProvinces } from '../../systems/memory.ts';
 import { buildError, produceError } from '../../systems/production.ts';
 import { researchError } from '../../systems/research.ts';
 import { invested, mayInvest, reserve } from './finance.ts';
@@ -27,7 +27,7 @@ export function canSustain(ctx: Ctx, n: NationId): boolean {
   if (x.expenses.money > x.income.money * (war ? 0.8 : x.personality === 'aggressive' ? 0.62 : 0.5)) return false;
   // tetto alle forze armate proporzionato al bilancio: eserciti enormi non servono a nessuno
   let units = 0;
-  for (const id of armiesByNation(ctx.state, n)) for (const u of ctx.state.armies[id]?.units ?? []) units += u.count;
+  for (const id in ctx.state.armies) { const a = ctx.state.armies[id]!; if (a.owner === n) for (const u of a.units) units += u.count; }
   if (units > x.income.money / (war ? 90 : 140) + 6) return false;
   for (const r of ['food', 'oil'] as const) { const net = x.income[r] - x.expenses[r]; if (net < 0 && x.resources[r] < -net * 4) return false; }
   return true;

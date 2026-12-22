@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { GameEvent, NationId, NewsArticle } from '@gd/shared';
 import { useGame, type PanelId } from '../../game/store.ts';
 import { writeSave } from '../../game/saves.ts';
-import { mapApi } from '../../map/mapApi.ts';
+import { focusOn } from '../lib/camera.ts';
 import { dateLong, num, plural, stamp } from '../lib/format.ts';
 import { useAttitude } from '../lib/hooks.ts';
 import { ask, useUi } from '../lib/ui.ts';
@@ -50,7 +50,7 @@ function Front({ issue, date }: { issue: { day: number; headline: string; articl
   const [lead, ...rest] = issue.articles, by = useGame((s) => s.provinceById);
   if (!lead) return null;
   const photo = PHOTO[lead.category][issue.day % PHOTO[lead.category].length]!;
-  const go = (a: NewsArticle) => { const p = a.provinceId ? by[a.provinceId] : undefined; if (p) { mapApi.flyTo(p.center, 5.5); useGame.getState().selectProvince(p.id); } };
+  const go = (a: NewsArticle) => { const p = a.provinceId ? by[a.provinceId] : undefined; if (p) { focusOn(p.center, 5.5); useGame.getState().selectProvince(p.id); } };
   const Where = ({ a }: { a: NewsArticle }) => (a.provinceId && by[a.provinceId] ? <button type="button" onClick={() => go(a)} className="font-news mt-1 text-[0.95rem] italic underline decoration-black/40 underline-offset-2 hover:decoration-black">Mostra {by[a.provinceId]!.cityName} sulla mappa</button> : null);
   const Flags = ({ ids }: { ids: NationId[] }) => <span className="inline-flex gap-1">{ids.slice(0, 4).map((n) => <PaperFlag key={n} id={n} />)}</span>;
   return (
@@ -71,7 +71,7 @@ const SEV: Record<GameEvent['severity'], string> = { info: 'bg-ally', good: 'bg-
 export function EventsPanel() {
   const events = useGame((s) => s.events), me = useGame((s) => s.playerNationId), start = useGame((s) => s.startDate), by = useGame((s) => s.provinceById), [f, setF] = useState<'mine' | 'war' | 'all'>('mine');
   const list = useMemo(() => events.filter((e) => f === 'all' || (f === 'mine' ? !!me && e.audience.includes(me) : e.severity === 'danger' || e.type === 'provinceCaptured' || e.type === 'peaceSigned')).reverse(), [events, f, me]);
-  const go = (e: GameEvent) => { const pos = e.pos ?? (e.provinceId ? by[e.provinceId]?.center : undefined); if (e.type === 'newspaper') useGame.getState().openPanel('news'); else if ((e.type === 'messageReceived' || e.type === 'proposalReceived') && e.data?.from) useGame.getState().openPanel('nation', String(e.data.from)); else if (e.type === 'researchCompleted') useGame.getState().openPanel('research'); else if (pos) mapApi.flyTo(pos, 5.5); };
+  const go = (e: GameEvent) => { const pos = e.pos ?? (e.provinceId ? by[e.provinceId]?.center : undefined); if (e.type === 'newspaper') useGame.getState().openPanel('news'); else if ((e.type === 'messageReceived' || e.type === 'proposalReceived') && e.data?.from) useGame.getState().openPanel('nation', String(e.data.from)); else if (e.type === 'researchCompleted') useGame.getState().openPanel('research'); else if (pos) focusOn(pos, 5.5); };
   return (
     <Panel label="Eventi" title="Eventi" icon="events" width={420} sheet="full" onClose={close} onBack={toMore} bodyClass="pb-3" tabs={<div className="flex-none border-b border-line p-2"><Segmented label="Filtro" value={f} onChange={setF} options={[{ id: 'mine', label: 'La tua nazione' }, { id: 'war', label: 'Guerre' }, { id: 'all', label: 'Tutti' }]} /></div>}>
       {list.length ? <ul className="divide-y divide-line/60">{list.slice(0, 120).map((e) => <li key={e.id}><button type="button" onClick={() => go(e)} className="row-hit flex w-full gap-3 px-3 py-2 text-left"><i className={cx('mt-1.5 h-4 w-1 flex-none', SEV[e.severity])} /><span className="min-w-0 flex-1"><span className="block font-medium leading-snug">{e.title}</span>{e.body && <span className="line-clamp-2 block leading-snug text-dim">{e.body}</span>}</span><span className="num flex-none text-[0.88rem] text-dim">{stamp(start, e.tick)}</span></button></li>)}</ul> : <Empty icon="events">Ancora nessun evento da segnalare.</Empty>}

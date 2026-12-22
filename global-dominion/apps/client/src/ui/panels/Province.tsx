@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { BUILDINGS, BUILDING_IDS, RESOURCE_IDS, UNITS, UNIT_TYPE_IDS, unitCost, unitStats, type BuildingId, type ProvinceStatic, type ProvinceView, type UnitCategory } from '@gd/shared';
 import { useGame } from '../../game/store.ts';
-import { mapApi } from '../../map/mapApi.ts';
+import { focusOn } from '../lib/camera.ts';
 import { CATEGORY, LEVEL, RESOURCE, TERRAIN, compact, duration, pct, signed, ticksLeft } from '../lib/format.ts';
 import { useAttitude, useLive } from '../lib/hooks.ts';
 import { buildBlock, buildHours, produceBlock, produceHours, unitLevelOf } from '../lib/rules.ts';
@@ -22,7 +22,7 @@ export function ProvincePanel() {
   return (
     <Panel label={st.cityName} title={st.cityName} accent={owner?.color} side="right" lead={<Flag iso2={owner?.iso2} w={32} />} onClose={() => useGame.getState().clearSelection()}
       sub={<>{st.name !== st.cityName && `${st.name} · `}{st.isCapital ? 'Capitale' : st.isCity ? ['', 'Città', 'Grande città', 'Metropoli'][st.cityTier] : 'Provincia rurale'} · {TERRAIN[st.terrain]}</>}
-      actions={<IconBtn icon="target" label="Centra sulla mappa" onClick={() => mapApi.flyTo(st.center, 6)} />}
+      actions={<IconBtn icon="target" label="Centra sulla mappa" onClick={() => focusOn(st.center, 6)} />}
       tabs={mine && <Tabs<Tab> value={t} onChange={setTab} tabs={[{ id: 'info', label: 'Panoramica' }, { id: 'build', label: 'Costruisci' }, ...(st.isCity ? [{ id: 'units' as const, label: 'Mobilita' }] : [])]} />}>
       {t === 'info' && <Overview st={st} p={p} mine={mine} goBuild={() => setTab('build')} goUnits={() => setTab('units')} />}
       {t === 'build' && <Build st={st} p={p} go={() => setTab('info')} />}

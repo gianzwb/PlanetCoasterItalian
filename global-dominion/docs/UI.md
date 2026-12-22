@@ -16,6 +16,7 @@ La mappa è la protagonista: una barra in alto, una in basso, **un solo pannello
 - **Il motore decide.** `lib/rules.ts` ripete le condizioni solo per spiegare in anticipo perché un'azione è bloccata; ogni requisito viene dal catalogo (`UNITS[..].requires`, `BUILDINGS`). Se una regola cambia nel motore va aggiornata anche qui. Lo stesso vale per la curva della borsa in `panels/Market.tsx`.
 - **Tre disposizioni** (`useLayout`): `desktop` (pannelli ai lati; province e armate a destra, il resto a sinistra), `side` (telefono orizzontale), `sheet` (foglio dal basso con maniglia: compatto, metà, intero). In `sheet` e `side` il pannello armata sparisce mentre si sceglie una destinazione.
 - **Prestazioni.** Lo store si aggiorna circa 5 volte al secondo: selettori stretti, `useShallow` per gli oggetti, `useLive(ms)` solo in chi mostra tempi, `VirtualList` per gli elenchi lunghi.
+- **Camera.** Mai `mapApi.flyTo` diretto: `focusOn`/`focusBox` (`lib/camera.ts`) centrano nella parte di mappa non coperta. Chi copre la mappa lo dichiara con `data-cover="left|right|top|bottom"`.
 - **Suoni.** L'interfaccia non chiama mai `audio.play()`: ci pensa `startGameAudio()`.
 - **Conferme.** `await ask({ title, body, confirm })`; mai `window.confirm`.
 - **Colori** (`styles/index.css`, `@theme`): ambra = azione principale, rosso = ostile o mancanza, verde = positivo, azzurro = alleati e informazioni.

@@ -1,3 +1,4 @@
+import { focusBox } from '../lib/camera.ts';
 import { useEffect, useMemo, useState } from 'react';
 import type { Continent, Difficulty, NationId, NationStatic, NationTier, SaveMeta } from '@gd/shared';
 import { listSaves } from '../../game/saves.ts';
@@ -73,7 +74,7 @@ let memo: { q: string; cont: Continent | 'all'; tier: NationTier | 0; diff: Diff
 function Nations({ onStart }: { onStart(): void }) {
   const world = useGame((s) => s.world), by = useGame((s) => s.nationById), newGame = useGame((s) => s.newGame), setMenu = useUi((s) => s.setMenu), layout = useLayout(), [st, setSt] = useState(memo), upd = (p: Partial<typeof memo>) => setSt((s) => { memo = { ...s, ...p }; return memo; });
   const list = useMemo(() => { const k = fold(st.q.trim()); return (world?.nations ?? []).filter((n) => (st.cont === 'all' || n.continent === st.cont) && (!st.tier || n.tier === st.tier) && (!k || fold(n.name).includes(k) || fold(n.nameEn).includes(k))).sort((a, b) => a.tier - b.tier || b.gdp - a.gdp); }, [world, st.q, st.cont, st.tier]);
-  const sel = st.sel ? by[st.sel] : undefined, pick = (id: NationId) => { const n = useGame.getState().nationById[id]; upd({ sel: id }); if (n) map.mapApi.fitBounds(n.bbox); };
+  const sel = st.sel ? by[st.sel] : undefined, pick = (id: NationId) => { const n = useGame.getState().nationById[id]; upd({ sel: id }); if (n) focusBox(n.bbox); };
   useEffect(() => api.onMenuNationPick?.(pick), []);
   useEffect(() => { api.highlightNation?.(st.sel); }, [st.sel]);
   useEffect(() => () => api.highlightNation?.(null), []);
@@ -81,15 +82,15 @@ function Nations({ onStart }: { onStart(): void }) {
   const sheet = layout === 'sheet';
   return (
     <div className="pointer-events-none absolute inset-0 flex" style={{ paddingTop: 'var(--sat)', paddingLeft: 'var(--sal)', paddingRight: 'var(--sar)' }}>
-      <section aria-label="Scelta della nazione" className={cx('plate pointer-events-auto absolute flex flex-col', sheet ? 'a-up inset-x-0 bottom-0 h-[68%] border-x-0' : 'a-left bottom-0 left-0 top-0 border-y-0 border-l-0', layout === 'desktop' ? 'w-[27rem]' : layout === 'side' ? 'w-[min(22rem,50vw)]' : '')}>
+      <section aria-label="Scelta della nazione" data-cover={sheet ? 'bottom' : 'left'} className={cx('plate pointer-events-auto absolute flex flex-col', sheet ? 'a-up inset-x-0 bottom-0 h-[68%] border-x-0' : 'a-left bottom-0 left-0 top-0 border-y-0 border-l-0', layout === 'desktop' ? 'w-[27rem]' : layout === 'side' ? 'w-[min(22rem,50vw)]' : '')}>
         <header className="flex min-h-12 flex-none items-center gap-1 border-b border-line bg-raise/60 pr-3"><IconBtn icon="back" label="Torna al menu" onClick={() => setMenu('title')} /><h1 className="flex-1 text-[1.35rem]">Scegli la nazione</h1><span className="num text-dim">{num(list.length)}</span></header>
         <div className="flex-none border-b border-line p-2"><SearchField value={st.q} onChange={(q) => upd({ q })} placeholder="Cerca per nome" /><div className="mt-2 flex gap-2"><select className="field flex-1" aria-label="Continente" value={st.cont} onChange={(e) => upd({ cont: e.target.value as Continent })}><option value="all">Tutti i continenti</option>{(Object.keys(CONTINENT) as Continent[]).map((c) => <option key={c} value={c}>{CONTINENT[c]}</option>)}</select><select className="field flex-1" aria-label="Rango" value={st.tier} onChange={(e) => upd({ tier: Number(e.target.value) as NationTier })}><option value={0}>Tutti i ranghi</option>{([1, 2, 3, 4, 5] as NationTier[]).map((t) => <option key={t} value={t}>{TIER[t].name}</option>)}</select></div></div>
         <div className="scroll min-h-0 flex-1">{list.length ? <VirtualList items={list} height={50} keyOf={(n) => n.id} render={(n) => <Row n={n} on={n.id === st.sel} onPick={pick} />} /> : <Empty icon="search">Nessuna nazione corrisponde ai criteri.</Empty>}</div>
         {sel && sheet && <Brief n={sel} diff={st.diff} setDiff={(diff) => upd({ diff })} start={start} compact />}
       </section>
-      {sel && layout === 'desktop' && <div className="plate a-up pointer-events-auto absolute bottom-6 left-[28.5rem] w-[27rem] border-t-2" style={{ borderTopColor: sel.color }}><Brief n={sel} diff={st.diff} setDiff={(diff) => upd({ diff })} start={start} /></div>}
-      {sel && layout === 'side' && <div className="plate a-up pointer-events-auto absolute bottom-3 right-3 w-[calc(100%-min(22rem,50vw)-1.5rem)] max-w-md"><Brief n={sel} diff={st.diff} setDiff={(diff) => upd({ diff })} start={start} compact /></div>}
-      {!sel && !sheet && <p className="plate absolute bottom-6 right-6 px-3 py-2 text-dim">Scegli dall’elenco o tocca una nazione sulla mappa.</p>}
+      {sel && layout === 'desktop' && <div data-cover="right" className="plate a-up pointer-events-auto absolute right-6 bottom-12 w-[27rem] border-t-2" style={{ borderTopColor: sel.color }}><Brief n={sel} diff={st.diff} setDiff={(diff) => upd({ diff })} start={start} /></div>}
+      {sel && layout === 'side' && <div data-cover="bottom" className="plate a-up pointer-events-auto absolute bottom-3 right-3 w-[calc(100%-min(22rem,50vw)-1.5rem)] max-w-md"><Brief n={sel} diff={st.diff} setDiff={(diff) => upd({ diff })} start={start} compact /></div>}
+      {!sel && !sheet && <p className="plate absolute bottom-12 right-6 px-3 py-2 text-dim">Scegli dall’elenco o tocca una nazione sulla mappa.</p>}
     </div>
   );
 }

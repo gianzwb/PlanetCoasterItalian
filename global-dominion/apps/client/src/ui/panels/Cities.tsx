@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react';
 import { BUILDINGS, UNITS, type ProvinceStatic, type ProvinceView } from '@gd/shared';
 import { useGame } from '../../game/store.ts';
-import { mapApi } from '../../map/mapApi.ts';
+import { focusOn } from '../lib/camera.ts';
 import { RESOURCE, pct, plural, ticksLeft } from '../lib/format.ts';
 import { isIdle, useLive, useMyProvinces } from '../lib/hooks.ts';
 import { Icon } from '../components/Icon.tsx';
@@ -27,7 +27,7 @@ export function CitiesPanel() {
 }
 const CityRow = memo(function CityRow({ p, st }: { p: ProvinceView; st: ProvinceStatic }) {
   const job = p.production ?? p.construction, now = useLive(1000);
-  const open = () => { mapApi.flyTo(st.center, 6); useGame.getState().selectProvince(p.id); };
+  const open = () => { focusOn(st.center, 6); useGame.getState().selectProvince(p.id); };
   return (
     <button type="button" onClick={open} className="row-hit flex h-full w-full items-center gap-3 border-b border-line/60 px-3 text-left">
       {p.production ? <UnitImg type={p.production.unit} className="w-14 border border-line" /> : <span className="grid h-[2.2rem] w-14 flex-none place-items-center border border-line bg-ink">{p.construction ? <Icon name={p.construction.building} size={22} className="text-amber2" /> : <Icon name={st.isCapital ? 'capital' : st.isCity ? 'cities' : 'infrastructure'} size={20} className={st.isCapital ? 'text-amber' : 'text-faint'} />}</span>}

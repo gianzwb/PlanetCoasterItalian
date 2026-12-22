@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { TARGET_CLASSES, UNITS, haversineKm, unitCost, unitStats, type ArmyView, type ResourceBundle, type Stance, type TargetClass } from '@gd/shared';
 import { useShallow } from 'zustand/react/shallow';
 import { useGame, type MapMode } from '../../game/store.ts';
-import { mapApi } from '../../map/mapApi.ts';
+import { focusOn } from '../lib/camera.ts';
 import { LEVEL, STANCE, TARGET, clock, dec1, num, pct, plural, stamp } from '../lib/format.ts';
 import { attitudeOf, useAttitude, useLayout, useMyArmies } from '../lib/hooks.ts';
 import { unitLevelOf } from '../lib/rules.ts';
@@ -48,6 +48,8 @@ function Own({ list }: { list: ArmyView[] }) {
   const a = list[0]!, one = list.length === 1, [split, setSplit] = useState(false), [name, setName] = useState<string | null>(null);
   const place = useGame((s) => (a.provinceId ? s.provinceById[a.provinceId]?.cityName : undefined)), base = useGame((s) => (a.base?.provinceId ? s.provinceById[a.base.provinceId]?.cityName : a.base?.carrierId ? s.armies[a.base.carrierId]?.name : undefined));
   useEffect(() => { setSplit(false); setName(null); }, [a.id]);
+  const ordering = useGame((s) => s.mapMode !== 'select');
+  useEffect(() => { if (ordering) setSplit(false); }, [ordering]); // anche quando l'ordine parte da tastiera
   const upgrade = useMemo(() => { const total: ResourceBundle = {}; let n = 0; for (const u of a.units) { const to = unitLevelOf(me, u.type); if (to <= u.level) continue; n += u.count; const c = unitCost(u.type, to); for (const k in c) if (k !== 'manpower') total[k as 'money'] = (total[k as 'money'] ?? 0) + Math.round(c[k as 'money']! * 0.3 * (to - u.level) * u.count); } return n ? total : null; }, [a.units, me]);
   // durante un ordine su telefono la mappa deve restare libera
   if (mode !== 'select' && layout !== 'desktop') return null;
@@ -56,8 +58,8 @@ function Own({ list }: { list: ArmyView[] }) {
   return (
     <Panel label={one ? `armata ${a.id}` : 'selezione multipla'} side="right" sheet="peek" accent={color} lead={<Flag iso2={iso} w={32} />} onClose={() => useGame.getState().clearSelection()} bodyClass="pb-3"
       title={name !== null ? <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void cmd({ type: 'renameArmy', armyId: a.id, name: name.trim() }); setName(null); }}><input autoFocus className="field min-h-8! font-cond text-lg" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setName(null)} aria-label="Nuovo nome" /></form> : one ? a.name : `${list.length} armate selezionate`}
-      sub={name === null && (one ? <span><span className={st.tone}>{st.text}</span>{a.motion ? <> · arrivo {a.motion.arrivalTick - tick < 720 ? clock(start, a.motion.arrivalTick) : stamp(start, a.motion.arrivalTick)} (<Eta tick={a.motion.arrivalTick} />)</> : place ? ` · ${place}` : a.domain === 'sea' ? ' · in mare aperto' : ''}</span> : `${plural(size, 'unità', 'unità')} in totale`)}
-      actions={one && <>{name === null && <IconBtn icon="rename" label="Rinomina" size={17} onClick={() => setName(a.name)} />}<IconBtn icon="target" label="Centra sulla mappa" onClick={() => mapApi.flyTo(a.pos, 6)} /></>}
+      sub={name === null && (one ? <span><span className={st.tone}>{st.text}</span>{a.motion ? <> · arrivo {a.motion.arrivalTick - tick < 720 ? clock(start, a.motion.arrivalTick) : stamp(start, a.motion.arrivalTick)}</> : place ? ` · ${place}` : a.domain === 'sea' ? ' · in mare aperto' : ''}</span> : `${plural(size, 'unità', 'unità')} in totale`)}
+      actions={one && <>{name === null && <IconBtn icon="rename" label="Rinomina" size={17} onClick={() => setName(a.name)} />}<IconBtn icon="target" label="Centra sulla mappa" onClick={() => focusOn(a.pos, 6)} /></>}
       tabs={<Orders list={list} split={split} onSplit={() => setSplit(!split)} />}>
       {one ? (split ? <Split a={a} done={() => setSplit(false)} /> : <>
         <div className="grid grid-cols-4 divide-x divide-line/70 border-b border-line/70 text-center">
@@ -120,7 +122,7 @@ function Foreign({ a }: { a: ArmyView }) {
     void cmd({ type: 'attack', armyIds: [id], target: { armyId: a.id } });
   };
   return (
-    <Panel label={`armata ${a.id}`} side="right" sheet="half" accent={att === 'war' ? 'var(--color-hostile)' : n?.color} lead={<Flag iso2={n?.iso2} w={32} />} onClose={() => useGame.getState().clearSelection()} title={a.intel === 'full' ? a.name : 'Contatto radar'} sub={<><span className={st.tone}>{st.text}</span>{place && ` · ${place}`}</>} bodyClass="pb-4" actions={<IconBtn icon="target" label="Centra sulla mappa" onClick={() => mapApi.flyTo(a.pos, 6)} />}>
+    <Panel label={`armata ${a.id}`} side="right" sheet="half" accent={att === 'war' ? 'var(--color-hostile)' : n?.color} lead={<Flag iso2={n?.iso2} w={32} />} onClose={() => useGame.getState().clearSelection()} title={a.intel === 'full' ? a.name : 'Contatto radar'} sub={<><span className={st.tone}>{st.text}</span>{place && ` · ${place}`}</>} bodyClass="pb-4" actions={<IconBtn icon="target" label="Centra sulla mappa" onClick={() => focusOn(a.pos, 6)} />}>
       <div className="px-3"><Row label="Nazione"><span className="flex items-center gap-2 font-sans font-medium"><NationTag id={a.owner} /><AttitudeTag a={att} /></span></Row><Row label="Consistenza">{a.size ? plural(a.size, 'unità', 'unità') : 'Sconosciuta'}</Row>{a.intel === 'full' && <Row label="Efficienza"><span className="flex items-center gap-2"><Bar value={a.hp} tone="auto" className="w-24" />{pct(a.hp * 100)}</span></Row>}</div>
       {a.intel === 'full' ? <Stacks a={a} /> : <p className="px-3 py-3 text-dim">Il radar segnala la presenza ma non la composizione. Avvicina un’unità da ricognizione per identificarla.</p>}
       {near.length > 0 && att !== 'coalition' && <div className="px-3"><H>Le tue forze più vicine</H><ul className="-mx-3">{near.map(({ x, km }) => <li key={x.id} className="flex items-center gap-2.5 px-3 py-1">{x.leadUnit && <UnitImg type={x.leadUnit} className="w-12 border border-line" />}<span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.name}</span><span className="num text-dim">{num(km)} km, {x.size} unità</span></span><Btn icon="attack" className="text-hostile2!" onClick={() => void attack(x.id)}>Attacca</Btn></li>)}</ul></div>}

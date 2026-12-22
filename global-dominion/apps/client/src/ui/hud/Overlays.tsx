@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { onGameEvents, useGame, type Toast } from '../../game/store.ts';
 import { confirmPendingOrder } from '../../game/interaction.ts';
 import { mapApi } from '../../map/mapApi.ts';
+import { focusOn } from '../lib/camera.ts';
 import { clock, duration, num, stamp } from '../lib/format.ts';
 import { useLayout } from '../lib/hooks.ts';
 import { useUi } from '../lib/ui.ts';
@@ -64,7 +65,7 @@ export function useEventNotifications(): void {
 function ToastItem({ t, compact }: { t: Toast; compact: boolean }) {
   const dismiss = useGame((s) => s.dismissToast), [hold, setHold] = useState(false);
   useEffect(() => { if (hold) return; const i = setTimeout(() => dismiss(t.id), t.severity === 'danger' ? 9000 : 5000); return () => clearTimeout(i); }, [t.id, t.severity, hold, dismiss]);
-  const go = () => { if (t.pos) { mapApi.flyTo(t.pos, 5.5); } dismiss(t.id); };
+  const go = () => { if (t.pos) { focusOn(t.pos, 5.5); } dismiss(t.id); };
   return (
     <div className={cx('plate a-right pointer-events-auto flex w-full items-start border-l-[3px]', TONE[t.severity])} onPointerEnter={() => setHold(true)} onPointerLeave={() => setHold(false)}>
       <button type="button" onClick={go} className="flex min-w-0 flex-1 items-start gap-2 px-2.5 py-2 text-left" title={t.pos ? 'Mostra sulla mappa' : undefined}>
@@ -79,7 +80,7 @@ export function Toasts() {
   const toasts = useGame((s) => s.toasts), layout = useLayout(), sheet = layout === 'sheet';
   return <div aria-live="polite" className={cx('pointer-events-none flex flex-col gap-1.5', sheet ? 'w-full' : 'w-80')}>{toasts.slice(sheet ? -2 : -4).map((t) => <ToastItem key={t.id} t={t} compact={sheet} />)}</div>;
 }
-export function goCapital(): void { const s = useGame.getState(), c = s.me && s.provinceById[s.me.capitalProvinceId]; if (c) { mapApi.flyTo(c.center, 5.5); s.selectProvince(c.id); } }
+export function goCapital(): void { const s = useGame.getState(), c = s.me && s.provinceById[s.me.capitalProvinceId]; if (c) { focusOn(c.center, 5.5); s.selectProvince(c.id); } }
 /** Zoom e ritorno alla capitale. */
 export function MapControls() {
   const cap = useGame((s) => !!s.me);

@@ -45,7 +45,7 @@ for (let d = 1; d <= +days; d++) {
   t0 = performance.now(); militaryView(e.ctx, human); const v = performance.now() - t0;
   const changed = Object.values(s.provinces).filter((p) => p.owner !== own0[p.id]).length, wars = Object.values(s.relations).filter((r) => r.war).length, alive = Object.values(s.nations).filter((n) => n.alive).length;
   if (d % Math.max(1, Math.round(+days / 15)) === 0 || bad.length) console.log(`g${d}: ${ms.toFixed(2)} ms/tick, vista ${v.toFixed(1)} ms, armate ${A.length} (in moto ${A.filter((a) => a.movement).length}, imbarcate ${A.filter((a) => a.embarked).length}, in volo ${A.filter((a) => a.airborne).length}), battaglie ${Object.values(s.battles).filter((b) => !b.ranged).length}+${Object.values(s.battles).filter((b) => b.ranged).length}, guerre ${wars}, province cambiate ${changed}, nazioni ${alive}`);
-  if (s.outcome) { console.log('ESITO', s.outcome); break; }
+  if (s.outcome) { console.log('ESITO', JSON.stringify(s.outcome)); break; }
   if (bad.length) { console.log('INCOERENZE', bad.slice(0, 8)); process.exitCode = 1; break; }
 }
 times.sort((a, b) => a - b);

@@ -73,7 +73,7 @@ I danni agli edifici calano di 0,08 al giorno dove non si combatte. Solo questo 
 ## Forze iniziali
 
 Dimensionate su entrate, petrolio e cibo della nazione: prima presidi e formazioni moderne, poi fanteria territoriale col bilancio residuo.
-Con i dati attuali sono circa 1.870 armate nel mondo, che l'IA accorpa a circa 1.200 nei primi giorni.
+Con i dati attuali sono circa 1.300 armate nel mondo; il numero cambia con le entrate calcolate dal sistema economico.
 
 ## IA
 

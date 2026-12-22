@@ -20,7 +20,7 @@ const ECO_ICON: Record<string, IconName> = { tax: 'money', agriculture: 'food', 
 const EFFECT: Record<string, string> = { money: 'entrate', food: 'cibo', oil: 'petrolio', materials: 'materiali', electronics: 'elettronica', rareEarths: 'terre rare', manpower: 'manodopera', buildSpeed: 'velocità dei cantieri', productionSpeed: 'velocità di produzione', researchSpeed: 'velocità di ricerca', upkeep: 'mantenimento', storage: 'capienza depositi', tradeFee: 'commissioni di borsa', tradeBonus: 'resa degli accordi commerciali', occupiedOutput: 'resa dei territori occupati', uprising: 'rischio di rivolte', combat: 'efficacia in combattimento' };
 export const effectText = (k: string, v: number): string => (k === 'morale' ? `${v > 0 ? '+' : '−'}${Math.abs(v)} punti morale` : k === 'researchSlots' ? `+${v} squadra di ricerca` : `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}% ${EFFECT[k] ?? k}`);
 const STATUS: Record<TechStatus, { label: string; cls: string }> = {
-  done: { label: 'Completata', cls: 'border-good/50 bg-good/15 text-good' }, active: { label: 'In corso', cls: 'border-amber bg-amber/15 text-amber2' }, ready: { label: 'Disponibile', cls: 'border-line2 bg-raise2 text-text' },
+  done: { label: 'Completata', cls: 'border-good/50 bg-good/15 text-good' }, active: { label: 'In corso', cls: 'border-amber2 bg-amber text-[#1b1303]' }, ready: { label: 'Disponibile', cls: 'border-amber/60 bg-raise2 text-text' },
   day: { label: 'In attesa', cls: 'border-line bg-raise/50 text-dim' }, locked: { label: 'Bloccata', cls: 'border-line/60 bg-transparent text-faint' },
 };
 export function ResearchPanel() {

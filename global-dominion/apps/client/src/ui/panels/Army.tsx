@@ -24,7 +24,7 @@ export function orderActions(list: ArmyView[]): { move: boolean; patrol: boolean
 }
 function Orders({ list, split, onSplit }: { list: ArmyView[]; split: boolean; onSplit(): void }) {
   const mode = useGame((s) => s.mapMode), cmd = useGame((s) => s.command), setMode = useGame((s) => s.setMapMode), all = useMyArmies(), ids = list.map((a) => a.id), can = orderActions(list), a = list[0]!;
-  const toggle = (m: MapMode) => () => setMode(mode === m ? 'select' : m);
+  const toggle = (m: MapMode) => () => { if (split) onSplit(); setMode(mode === m ? 'select' : m); };
   // con una sola armata, «Unisci» prende le compagne ferme nello stesso posto
   const near = useMemo(() => all.filter((x) => x.domain === a.domain && !x.motion && !x.inBattle && (ids.includes(x.id) || (!!a.provinceId && x.provinceId === a.provinceId && haversineKm(x.pos, a.pos) < 60))), [all, a, ids.join()]);
   const group = list.length > 1 ? ids : near.map((x) => x.id);
@@ -33,7 +33,7 @@ function Orders({ list, split, onSplit }: { list: ArmyView[]; split: boolean; on
     ...(can.patrol ? [{ id: 'patrol', label: 'Pattuglia', icon: 'patrol' as const, on: mode === 'patrol', run: toggle('patrol') }] : []),
     { id: 'stop', label: 'Ferma', icon: 'stop', off: !can.stop && 'Già ferma', run: () => void cmd({ type: 'stop', armyIds: ids }) },
     ...(a.domain === 'air' ? [{ id: 'back', label: 'Rientra', icon: 'returnBase' as const, off: !can.back && 'Già alla base', run: () => void cmd({ type: 'returnToBase', armyIds: ids }) }] : []),
-    ...(list.length === 1 ? [{ id: 'split', label: 'Dividi', icon: 'split' as const, on: split, off: a.size < 2 && 'Serve più di una unità', run: onSplit }] : []),
+    ...(list.length === 1 ? [{ id: 'split', label: 'Dividi', icon: 'split' as const, on: split && mode === 'select', off: a.size < 2 && 'Serve più di una unità', run: () => { if (mode !== 'select') setMode('select'); onSplit(); } }] : []),
     { id: 'merge', label: 'Unisci', icon: 'merge', off: group.length < 2 && 'Nessun’altra armata ferma qui', run: () => void cmd({ type: 'merge', armyIds: group }).then((r) => { if (r.ok) { const s = useGame.getState(), left = group.filter((x) => s.armies[x]); if (left.length) s.selectArmies([left[0]!]); } }) },
   ];
   return (

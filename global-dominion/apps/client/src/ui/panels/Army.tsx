@@ -10,7 +10,7 @@ import { ask } from '../lib/ui.ts';
 import { CategorySymbol, Icon, type IconName } from '../components/Icon.tsx';
 import { Bar, Btn, Cost, Flag, H, IconBtn, NationTag, Row, Segmented, Stepper, UnitImg, cx } from '../components/kit.tsx';
 import { Panel } from '../components/Panel.tsx';
-import { AttitudeTag, Eta, armyStatus } from './shared.tsx';
+import { AttitudeTag, armyStatus } from './shared.tsx';
 
 export function ArmyPanel() {
   const list = useGame(useShallow((s) => s.selectedArmyIds.map((id) => s.armies[id]).filter((a): a is ArmyView => !!a))), me = useGame((s) => s.playerNationId);

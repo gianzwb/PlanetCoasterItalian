@@ -44,7 +44,7 @@ const PLAN: Formation[] = [
 const FALLBACK: Partial<Record<UnitTypeId, UnitTypeId>> = {
   mbt: 'ifv', ifv: 'recon_vehicle', mech_infantry: 'infantry', sp_artillery: 'towed_artillery', destroyer: 'frigate', frigate: 'corvette', fighter: 'multirole',
 };
-const MAX_ARMIES = [0, 70, 36, 18, 9, 4];
+const MAX_ARMIES = [0, 78, 44, 24, 12, 5];
 
 export function deployInitialForces(ctx: Ctx): void {
   for (const st of ctx.world.data.nations) if (ctx.state.nations[st.id]!.alive) deploy(ctx, st.id, st.tier);
@@ -54,8 +54,8 @@ function deploy(ctx: Ctx, n: NationId, tier: number): void {
   if (!provs.length) return;
   const level = (t: UnitTypeId): UnitTypeId | null => (unitLevel(s, n, t) > 0 ? t : FALLBACK[t] ? level(FALLBACK[t]!) : null);
   const inc = nat.income, small = tier >= 5;
-  // il mantenimento iniziale deve restare sostenibile
-  const cap = { money: Math.max(small ? 130 : 260, inc.money * 0.42), oil: Math.max(40, inc.oil * 0.75 + nat.resources.oil / 60), food: Math.max(80, inc.food * 0.7) };
+  // il mantenimento iniziale deve restare sostenibile; chi ha molti uomini e poco denaro mobilita di più
+  const cap = { money: Math.max(small ? 200 : 380, Math.min(inc.money * 0.7, inc.money * 0.45 + inc.manpower * 0.12)), oil: Math.max(40, inc.oil * 0.75 + nat.resources.oil / 60), food: Math.max(80, inc.food * 0.7) };
   const used = { money: 0, oil: 0, food: 0 };
   const fits = (mix: Mix): boolean => {
     let m = 0, o = 0, f = 0;
@@ -84,7 +84,11 @@ function deploy(ctx: Ctx, n: NationId, tier: number): void {
     if (made >= max || (f.minTier !== undefined && tier > f.minTier && !f.mix.some(([t]) => t === 'carrier') && f.at !== 'carrier')) return false;
     const counts = new Map<UnitTypeId, number>();
     for (const [t, k] of f.mix) { const r = level(t); if (r) counts.set(r, (counts.get(r) ?? 0) + k); }
-    if (f.mix[0]![0] === 'carrier' && !counts.has('carrier')) return false;
+    if (f.mix[0]![0] === 'carrier') { // un gruppo portaerei non deve prosciugare il carburante di tutte le altre armi
+      let oil = 0;
+      for (const [t, k] of f.mix) oil += (UNITS[t].upkeep.oil ?? 0) * k;
+      if (!counts.has('carrier') || oil > cap.oil * 0.25) return false;
+    }
     if (!counts.size) return false;
     const mix = [...counts].map(([t, k]): [UnitTypeId, number] => [t, small ? Math.ceil(k / 2) : k]);
     const stacks = () => mix.map(([t, k]) => makeStack(ctx, t, unitLevel(s, n, t), k));
@@ -113,7 +117,7 @@ function deploy(ctx: Ctx, n: NationId, tier: number): void {
   };
   place(PLAN[0]!);
   // presidi leggeri nelle città principali
-  const garrisons = Math.min(cities.length - 1, [0, 14, 8, 5, 2, 0][tier]!);
+  const garrisons = Math.min(cities.length - 1, [0, 22, 12, 7, 4, 1][tier]!);
   for (let i = 1; i <= garrisons; i++) { const c = turn.city; turn.city = i; if (!place({ at: 'city', mix: [['infantry', 2]] })) break; turn.city = c; }
   for (const f of PLAN.slice(1)) place(f);
   for (let round = 0; round < 6 && made < max; round++) {
@@ -121,4 +125,7 @@ function deploy(ctx: Ctx, n: NationId, tier: number): void {
     for (const f of PLAN) if (f.repeat && place(f)) any = true;
     if (!any) break;
   }
+  // il bilancio residuo diventa difesa territoriale: fanteria senza consumi di carburante
+  const militia = () => place({ at: 'city', mix: [['infantry', 3]] });
+  for (let i = 0; i < cities.length * 2; i++) if (!militia()) break;
 }

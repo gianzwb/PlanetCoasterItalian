@@ -28,7 +28,7 @@ const S: Record<UnitTypeId, Spec> = {
   infantry: {
     name: 'Fanteria motorizzata', cat: 'infantry', dom: 'land', cls: 'soft',
     desc: 'Spina dorsale di ogni esercito: economica, rapida da addestrare, tenace in difesa. Eccelle in città, boschi e montagne; in campo aperto soffre i corazzati e l’artiglieria.',
-    cost: { money: 1150, food: 400, materials: 600, manpower: 630 }, upkeep: { money: 30, food: 30, oil: 4 }, h: 8, req: { recruiting_office: 1 },
+    cost: { money: 1150, food: 400, materials: 600, manpower: 630 }, upkeep: { money: 32, food: 30 }, h: 8, req: { recruiting_office: 1 },
     models: [['M1151 HMMWV', 'Iveco LMV Lince', 'GAZ Tigr'], ['M1117 Guardian', 'VBMR Griffon', 'BPM-97'], ['M1278 JLTV', 'Dingo 2', 'Typhoon-K'], ['M1126 Stryker', 'Patria AMV XP', 'BTR-22']],
     hp: 20, atk: { soft: 3, armor: 1.3, heli: 0.4, plane: 0.1, building: 0.4 }, def: { soft: 4.2, armor: 2.2, heli: 0.8, plane: 0.2 },
     speed: 55, sight: 60, autonomy: 600, terr: INF,

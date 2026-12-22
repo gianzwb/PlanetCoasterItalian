@@ -1,4 +1,4 @@
-import { type ArmyId, type GameState, type NationId, type ProvinceId, type ResourceBundle, type TradableId, type UnitTypeId } from '@gd/shared';
+import type { GameState, NationId, ProvinceId, ProvinceState, ResourceBundle, TradableId, UnitTypeId } from '@gd/shared';
 import type { ModifierKey } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { provincesOf } from '../core/helpers.ts';
@@ -62,11 +62,11 @@ export function memory(s: GameState): SystemsMemory {
 export const aiMemory = (s: GameState, n: NationId): Record<string, unknown> & { wantUnits?: UnitTypeId[] } => (s.ai[n] ??= {});
 
 /* ── Indici derivati: mai salvati, ricostruiti da zero in modo identico ── */
-interface Derived { owners: Record<NationId, ProvinceId[]> | null; armiesTick: number; armies: Record<NationId, ArmyId[]>; warTick: number; foes: Record<NationId, NationId[]> }
+interface Derived { owners: Record<NationId, ProvinceId[]> | null; warTick: number; foes: Record<NationId, NationId[]> }
 const derived = new WeakMap<GameState, Derived>();
 const of = (s: GameState): Derived => {
   let d = derived.get(s);
-  if (!d) derived.set(s, (d = { owners: null, armiesTick: -1, armies: {}, warTick: -1, foes: {} }));
+  if (!d) derived.set(s, (d = { owners: null, warTick: -1, foes: {} }));
   return d;
 };
 /** Province di una nazione, in ordine stabile. Più veloce di provincesOf quando serve a molte nazioni. */
@@ -79,20 +79,17 @@ export function ownedProvinces(s: GameState, n: NationId): readonly ProvinceId[]
   return d.owners[n] ?? [];
 }
 export const invalidateOwners = (s: GameState): void => { of(s).owners = null; };
-/** Armate per nazione al tick corrente (indicativo: può includere armate appena distrutte). */
-export function armiesByNation(s: GameState, n: NationId): readonly ArmyId[] {
-  const d = of(s);
-  if (d.armiesTick !== s.tick) {
-    d.armiesTick = s.tick; d.armies = {};
-    for (const id in s.armies) (d.armies[s.armies[id]!.owner] ??= []).push(id);
-  }
-  return d.armies[n] ?? [];
+const lists = new WeakMap<GameState, readonly ProvinceState[]>();
+/** Tutte le province in ordine stabile: gli oggetti non vengono mai sostituiti, quindi l'elenco vale per tutta la partita. */
+export function provinceList(s: GameState): readonly ProvinceState[] {
+  let l = lists.get(s);
+  if (!l) lists.set(s, (l = Object.values(s.provinces)));
+  return l;
 }
-
-/** Come enemiesOf, ma con un indice per tick: qui la domanda si ripete migliaia di volte. */
+/** Come enemiesOf, ma con un indice ricostruito quando cambia una guerra (e comunque ogni ora): la domanda si ripete migliaia di volte. */
 export function foesOf(s: GameState, n: NationId): readonly NationId[] {
   const d = of(s);
-  if (d.warTick !== s.tick) {
+  if (d.warTick < 0 || s.tick < d.warTick || s.tick - d.warTick >= 30) {
     d.warTick = s.tick; d.foes = {};
     for (const k in s.relations) if (s.relations[k]!.war) {
       const i = k.indexOf('|'), a = k.slice(0, i), b = k.slice(i + 1);

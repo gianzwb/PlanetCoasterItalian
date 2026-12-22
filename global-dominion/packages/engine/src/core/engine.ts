@@ -6,6 +6,7 @@ import { fail } from './context.ts';
 import { COMMANDS, QUERIES, SYSTEMS } from './registry.ts';
 import { SCHEMA, createState } from './newGame.ts';
 import { WorldIndex } from './worldIndex.ts';
+import { refreshBudgets } from '../systems/economy.ts';
 
 const MAX_EVENTS = 400;
 
@@ -38,6 +39,7 @@ export class GameEngine {
     const idx = world instanceof WorldIndex ? world : new WorldIndex(world);
     const e = new GameEngine(idx, createState(idx, options));
     for (const s of SYSTEMS) s.init?.(e.ctx);
+    refreshBudgets(e.ctx); // il mantenimento dipende dagli eserciti creati dopo l'economia
     return e;
   }
   static load(world: WorldData | WorldIndex, save: Pick<SaveGame, 'state'>): GameEngine {

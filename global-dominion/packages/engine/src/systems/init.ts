@@ -100,6 +100,6 @@ export function initWorld(ctx: Ctx): void {
     const boost = nat.human ? (s.settings.difficulty === 'easy' ? 1.5 : s.settings.difficulty === 'hard' ? 0.85 : 1) : 1;
     const base = ps.reduce((a, id) => { const x = potential(ctx.world, id); for (const k of Object.keys(a) as (keyof typeof a)[]) a[k] += x[k]; return a; }, { money: 0, food: 0, oil: 0, materials: 0, electronics: 0, rareEarths: 0, manpower: 0 });
     const floor = { money: 4000, food: 1500, oil: 1200, materials: 2500, electronics: 900, rareEarths: 300, manpower: 1500 };
-    for (const k of Object.keys(base) as (keyof typeof base)[]) nat.resources[k] = Math.round(Math.min(nat.capacity[k] * 0.7, Math.max(floor[k], base[k] * 3.5)) * boost);
+    for (const k of Object.keys(base) as (keyof typeof base)[]) nat.resources[k] = Math.round(Math.min(nat.capacity[k] * (k === 'food' ? 0.5 : 0.7), Math.max(floor[k], base[k] * 3.5)) * boost);
   }
 }

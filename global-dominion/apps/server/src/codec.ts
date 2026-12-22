@@ -1,7 +1,7 @@
 import { gunzip, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import type { SaveGame, SaveMeta } from '@gd/shared';
-import { SCHEMA } from '../../../packages/engine/src/core/newGame.ts';
+import { SCHEMA } from '@gd/engine';
 
 const zip = promisify(gzip), unzip = promisify(gunzip);
 export const pack = (s: SaveGame): Promise<Buffer> => zip(JSON.stringify(s), { level: 4 });

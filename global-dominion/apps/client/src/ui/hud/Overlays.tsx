@@ -55,7 +55,8 @@ function shouldToast(e: GameEvent, me: string): boolean {
 export function useEventNotifications(): void {
   useEffect(() => onGameEvents((events) => {
     const s = useGame.getState(), me = s.playerNationId ?? '', p = useUi.getState().prefs;
-    const list = events.filter((e) => shouldToast(e, me));
+    const took = events.some((e) => e.type === 'provinceCaptured' && e.audience.includes(me)); // la conquista dice già che l'armata è arrivata
+    const list = events.filter((e) => shouldToast(e, me) && !(took && e.type === 'armyArrived'));
     for (const e of list.slice(-3)) s.toast({ severity: e.severity, title: e.title, body: e.body, pos: e.pos });
     if (p.pauseOnDanger && s.speed > 1 && events.some((e) => (e.type === 'warDeclared' && e.data?.target === me) || (e.type === 'provinceLost' && e.audience.includes(me)))) s.setSpeed(0);
   }), []);

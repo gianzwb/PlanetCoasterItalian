@@ -3,7 +3,7 @@ import { TARGET_CLASSES, UNITS, haversineKm, unitCost, unitStats, type ArmyView,
 import { useShallow } from 'zustand/react/shallow';
 import { useGame, type MapMode } from '../../game/store.ts';
 import { mapApi } from '../../map/mapApi.ts';
-import { LEVEL, STANCE, TARGET, dec1, num, pct, plural, stamp } from '../lib/format.ts';
+import { LEVEL, STANCE, TARGET, clock, dec1, num, pct, plural, stamp } from '../lib/format.ts';
 import { attitudeOf, useAttitude, useLayout, useMyArmies } from '../lib/hooks.ts';
 import { unitLevelOf } from '../lib/rules.ts';
 import { ask } from '../lib/ui.ts';
@@ -44,7 +44,7 @@ function Orders({ list, split, onSplit }: { list: ArmyView[]; split: boolean; on
 }
 const speedOf = (a: ArmyView): number => (a.motion?.speed ?? (a.units.length ? Math.min(...a.units.map((u) => unitStats(u.type, u.level).speed)) : 0));
 function Own({ list }: { list: ArmyView[] }) {
-  const layout = useLayout(), color = useGame((s) => s.nationById[s.playerNationId ?? '']?.color), iso = useGame((s) => s.nationById[s.playerNationId ?? '']?.iso2), mode = useGame((s) => s.mapMode), start = useGame((s) => s.startDate), cmd = useGame((s) => s.command), me = useGame((s) => s.me);
+  const layout = useLayout(), color = useGame((s) => s.nationById[s.playerNationId ?? '']?.color), iso = useGame((s) => s.nationById[s.playerNationId ?? '']?.iso2), mode = useGame((s) => s.mapMode), start = useGame((s) => s.startDate), tick = useGame((s) => s.tick), cmd = useGame((s) => s.command), me = useGame((s) => s.me);
   const a = list[0]!, one = list.length === 1, [split, setSplit] = useState(false), [name, setName] = useState<string | null>(null);
   const place = useGame((s) => (a.provinceId ? s.provinceById[a.provinceId]?.cityName : undefined)), base = useGame((s) => (a.base?.provinceId ? s.provinceById[a.base.provinceId]?.cityName : a.base?.carrierId ? s.armies[a.base.carrierId]?.name : undefined));
   useEffect(() => { setSplit(false); setName(null); }, [a.id]);
@@ -56,7 +56,7 @@ function Own({ list }: { list: ArmyView[] }) {
   return (
     <Panel label={one ? `armata ${a.id}` : 'selezione multipla'} side="right" sheet="peek" accent={color} lead={<Flag iso2={iso} w={32} />} onClose={() => useGame.getState().clearSelection()} bodyClass="pb-3"
       title={name !== null ? <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void cmd({ type: 'renameArmy', armyId: a.id, name: name.trim() }); setName(null); }}><input autoFocus className="field min-h-8! font-cond text-lg" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setName(null)} aria-label="Nuovo nome" /></form> : one ? a.name : `${list.length} armate selezionate`}
-      sub={name === null && (one ? <span><span className={st.tone}>{st.text}</span>{a.motion ? <> · arrivo {stamp(start, a.motion.arrivalTick)} (<Eta tick={a.motion.arrivalTick} />)</> : place ? ` · ${place}` : a.domain === 'sea' ? ' · in mare aperto' : ''}</span> : `${plural(size, 'unità', 'unità')} in totale`)}
+      sub={name === null && (one ? <span><span className={st.tone}>{st.text}</span>{a.motion ? <> · arrivo {a.motion.arrivalTick - tick < 720 ? clock(start, a.motion.arrivalTick) : stamp(start, a.motion.arrivalTick)} (<Eta tick={a.motion.arrivalTick} />)</> : place ? ` · ${place}` : a.domain === 'sea' ? ' · in mare aperto' : ''}</span> : `${plural(size, 'unità', 'unità')} in totale`)}
       actions={one && <>{name === null && <IconBtn icon="rename" label="Rinomina" size={17} onClick={() => setName(a.name)} />}<IconBtn icon="target" label="Centra sulla mappa" onClick={() => mapApi.flyTo(a.pos, 6)} /></>}
       tabs={<Orders list={list} split={split} onSplit={() => setSplit(!split)} />}>
       {one ? (split ? <Split a={a} done={() => setSplit(false)} /> : <>

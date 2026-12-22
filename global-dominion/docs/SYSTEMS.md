@@ -37,6 +37,10 @@ DAILY=1 …    # rapporto ogni giorno
 ```
 Obiettivi: 5-8 nazioni eliminate al giorno 15 e 20-25 al 45; prezzi entro ±10% al giorno salvo eventi; denaro scarso per chi gioca attivamente.
 
+Misure sul mondo reale (186 nazioni, 1286 province; semi 1-3, 45 giorni): eliminate 3-4 al giorno 15 e 23-29 al 45; variazione giornaliera dei prezzi con mediana 2% e 95° percentile 8-10%, punte del 14-26% legate agli eventi. Una successiva prova di 30 giorni (seme 1), dopo l'integrazione degli altri moduli, ha dato 95° percentile 13,7% e primo giorno 13%: il margine è stretto.
+
+Prestazioni (30 giorni, seme 1, macchina a 4 core con carico ~9): 1,97 ms/tick in totale, di cui 0,37 l'IA economica e diplomatica, 0,33 gli altri sistemi di questo modulo, 1,27 il motore militare e la sua IA.
+
 ## Server (`apps/server`)
 Facoltativo: il gioco funziona anche da file statici. `node:http` + `ws`; PostgreSQL con `DATABASE_URL`, altrimenti SQLite. Le migrazioni partono all'avvio.
 

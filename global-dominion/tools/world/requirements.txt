@@ -1,0 +1,7 @@
+numpy
+pillow
+shapely>=2.1
+rasterio
+scipy
+scikit-image
+numba

@@ -11,7 +11,9 @@ export interface PanelProps {
   accent?: string;
   /** Altezza iniziale del foglio su telefono: metà schermo, tutto, o quanto basta al contenuto essenziale. */
   sheet?: 'half' | 'full' | 'peek';
-  tabs?: ReactNode; footer?: ReactNode; children: ReactNode; label: string; bodyClass?: string;
+  tabs?: ReactNode; footer?: ReactNode;
+  /** Dettaglio della voce scelta: a lato nei telefoni in orizzontale, altrimenti in fondo. */
+  detail?: ReactNode; children: ReactNode; label: string; bodyClass?: string;
 }
 type Snap = 'peek' | 'half' | 'full';
 export function Panel(p: PanelProps) {
@@ -30,7 +32,7 @@ export function Panel(p: PanelProps) {
   const isSheet = layout === 'sheet';
   // il foglio occupa lo spazio tra barra superiore e inferiore: la mappa resta visibile sopra
   const h = { peek: '15.5rem', half: '54%', full: '100%' }[snap];
-  const style: React.CSSProperties = isSheet ? { height: `calc(${h} - ${drag}px)`, maxHeight: '100%' } : layout === 'side' ? { width: 'min(24rem, 54vw)' } : { width: `${(p.width ?? 392) / 16}rem`, maxWidth: 'calc(100vw - 1.5rem)' };
+  const style: React.CSSProperties = isSheet ? { height: `calc(${h} - ${drag}px)`, maxHeight: '100%' } : layout === 'side' ? { width: (p.width ?? 0) >= 700 ? '100%' : 'min(24rem, 54vw)' } : { width: `${(p.width ?? 392) / 16}rem`, maxWidth: 'calc(100vw - 1.5rem)' };
   return (
     <section ref={box} aria-label={p.label} data-panel={p.label}
       className={cx('plate pointer-events-auto absolute flex flex-col', isSheet ? 'a-up inset-x-0 bottom-0 border-x-0 border-b-0' : p.side === 'right' ? 'a-right right-0 max-h-full border-r-0' : 'a-left left-0 max-h-full border-l-0', !isSheet && 'top-0', isSheet && !drag && 'transition-[height] duration-150')} style={{ ...style, borderTop: `2px solid ${p.accent ?? 'var(--color-line2)'}` }}>
@@ -43,7 +45,8 @@ export function Panel(p: PanelProps) {
         <button type="button" className="icon-btn" aria-label="Chiudi pannello" title="Chiudi (Esc)" onClick={close}><Icon name="close" /></button>
       </header>
       {p.tabs}
-      <div className={cx('scroll min-h-0 flex-1', p.bodyClass ?? 'px-3 pb-4')}>{p.children}</div>
+      <div className="flex min-h-0 flex-1"><div className={cx('scroll min-h-0 min-w-0 flex-1', p.bodyClass ?? 'px-3 pb-4')}>{p.children}</div>{p.detail && layout === 'side' && <aside className="scroll w-64 flex-none border-l border-line bg-raise/50 p-2.5">{p.detail}</aside>}</div>
+      {p.detail && layout !== 'side' && <footer className="flex-none border-t border-line bg-raise/50 p-2.5">{p.detail}</footer>}
       {p.footer && <footer className="flex-none border-t border-line bg-raise/50 p-2">{p.footer}</footer>}
     </section>
   );

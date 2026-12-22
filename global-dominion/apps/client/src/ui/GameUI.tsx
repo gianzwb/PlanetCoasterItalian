@@ -45,7 +45,8 @@ function Playing() {
     <div className="absolute inset-0 flex flex-col">
       <TopBar />
       <div className="relative min-h-0 flex-1" style={{ marginLeft: 'var(--sal)', marginRight: 'var(--sar)' }}>
-        <div className={cx('absolute inset-x-0 top-2 z-10 flex flex-col items-center gap-2 px-2', layout === 'desktop' && 'inset-x-[25rem]!')}><OrderBanner />{sheet && !ordering && panel !== 'news' && <Toasts />}</div>
+        <div className={cx('absolute inset-x-0 top-2 z-10 flex flex-col items-center gap-2 px-2', layout === 'desktop' && 'inset-x-[25rem]!')}><OrderBanner />{sheet && !ordering && !panel && <Toasts />}</div>
+        {sheet && !ordering && panel && <div className="absolute inset-x-2 bottom-2 z-20"><Toasts /></div>}
         {!sheet && <div className={cx('absolute top-3', right ? 'left-3' : 'right-3', layout === 'side' && panel && 'max-w-[42vw]')}><Toasts /></div>}
         {!(sheet && panel) && <div className={cx('absolute bottom-3', right ? 'left-3' : 'right-3')}><MapControls /></div>}
         {!panel && <Hint />}

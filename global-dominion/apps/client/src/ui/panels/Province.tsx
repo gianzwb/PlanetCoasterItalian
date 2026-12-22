@@ -25,8 +25,8 @@ export function ProvincePanel() {
       actions={<IconBtn icon="target" label="Centra sulla mappa" onClick={() => mapApi.flyTo(st.center, 6)} />}
       tabs={mine && <Tabs<Tab> value={t} onChange={setTab} tabs={[{ id: 'info', label: 'Panoramica' }, { id: 'build', label: 'Costruisci' }, ...(st.isCity ? [{ id: 'units' as const, label: 'Mobilita' }] : [])]} />}>
       {t === 'info' && <Overview st={st} p={p} mine={mine} goBuild={() => setTab('build')} goUnits={() => setTab('units')} />}
-      {t === 'build' && <Build st={st} p={p} />}
-      {t === 'units' && <Mobilize st={st} p={p} />}
+      {t === 'build' && <Build st={st} p={p} go={() => setTab('info')} />}
+      {t === 'units' && <Mobilize st={st} p={p} go={() => setTab('info')} />}
     </Panel>
   );
 }
@@ -69,12 +69,19 @@ function Jobs({ p }: { p: ProvinceView }) {
     </ul>
   </>;
 }
-function Build({ st, p }: { st: ProvinceStatic; p: ProvinceView }) {
+/** Una riga sola: cosa è in corso qui, con rimando all'elenco completo. */
+function JobLine({ p, kind, go }: { p: ProvinceView; kind: 'build' | 'units'; go(): void }) {
+  const now = useLive(500), j = kind === 'build' ? p.construction : p.production, more = kind === 'units' ? (p.queue?.length ?? 0) : 0;
+  if (!j) return null;
+  const name = kind === 'build' ? `${BUILDINGS[p.construction!.building].name} ${LEVEL[p.construction!.level]}` : UNITS[p.production!.unit].name;
+  return <button type="button" onClick={go} title="Vedi e annulla i lavori in corso" className="row-hit -mx-3 block w-[calc(100%+1.5rem)] border-b border-line bg-ink/40 px-3 py-2 text-left"><span className="flex justify-between gap-3"><span className="truncate"><span className="text-dim">In corso: </span><span className="font-medium">{name}</span>{more > 0 && <span className="text-dim"> e {more} in coda</span>}</span><span className="num text-dim">{ticksLeft(j.endTick, now)}</span></span><Bar value={(now - j.startTick) / Math.max(1, j.endTick - j.startTick)} className="mt-1 h-1" label="Avanzamento" /></button>;
+}
+function Build({ st, p, go }: { st: ProvinceStatic; p: ProvinceView; go(): void }) {
   const me = useGame((s) => s.me), cmd = useGame((s) => s.command);
   const list = BUILDING_IDS.filter((b) => !(BUILDINGS[b].requiresCity && !st.isCity) && !(BUILDINGS[b].coastalOnly && st.portNode === undefined));
   return <>
-    <Jobs p={p} />
-    <ul className="-mx-3 mt-1 divide-y divide-line/70">{list.map((b) => {
+    <JobLine p={p} kind="build" go={go} />
+    <ul className="-mx-3 divide-y divide-line/70">{list.map((b) => {
       const d = BUILDINGS[b], lv = p.buildings?.[b] ?? 0, next = lv + 1, max = lv >= d.maxLevel, block = buildBlock(st, p, b), cost = max ? null : d.cost(next), broke = cost && me ? RESOURCE_IDS.some((r) => (cost[r] ?? 0) > me.resources[r]) : false;
       return <li key={b} className="flex gap-3 px-3 py-2.5">
         <div className="flex w-11 flex-none flex-col items-center gap-1.5 pt-0.5"><Icon name={b as BuildingId} size={30} className={lv ? 'text-amber2' : 'text-faint'} /><span className="flex gap-0.5" aria-label={`Livello ${lv} di ${d.maxLevel}`}>{Array.from({ length: d.maxLevel }, (_, i) => <i key={i} className={cx('h-1.5 w-1.5', i < lv ? 'bg-amber' : 'bg-line2/60')} />)}</span></div>
@@ -88,12 +95,12 @@ function Build({ st, p }: { st: ProvinceStatic; p: ProvinceView }) {
   </>;
 }
 const CATS: UnitCategory[] = ['infantry', 'armor', 'support', 'helicopter', 'aircraft', 'drone', 'ship', 'submarine'];
-function Mobilize({ st, p }: { st: ProvinceStatic; p: ProvinceView }) {
+function Mobilize({ st, p, go }: { st: ProvinceStatic; p: ProvinceView; go(): void }) {
   const me = useGame((s) => s.me), cmd = useGame((s) => s.command), openPanel = useGame((s) => s.openPanel), [cat, setCat] = useState<UnitCategory | 'all'>('all');
   const rows = useMemo(() => UNIT_TYPE_IDS.filter((t) => st.portNode !== undefined || UNITS[t].domain !== 'sea').map((t) => ({ t, block: produceBlock(me, st, p, t), order: UNIT_TYPE_IDS.indexOf(t) })).sort((a, b) => Number(!!a.block) - Number(!!b.block) || a.order - b.order), [me?.techs, st, p.buildings, p.morale]);
   const cats = CATS.filter((c) => rows.some((r) => UNITS[r.t].category === c)), shown = cat === 'all' ? rows : rows.filter((r) => UNITS[r.t].category === cat), busy = !!p.production || !!p.queue?.length, full = (p.queue?.length ?? 0) >= 5;
   return <>
-    <Jobs p={p} />
+    <JobLine p={p} kind="units" go={go} />
     <div className="noscroll sticky top-0 z-10 -mx-3 flex gap-1 border-b border-line bg-panel px-3 py-2" role="group" aria-label="Filtra per categoria">
       {(['all', ...cats] as const).map((c) => <button key={c} type="button" aria-pressed={cat === c} onClick={() => { setCat(c); }} className={cx('cond flex min-h-8 flex-none items-center gap-1.5 border px-2 text-[0.98rem] font-semibold pointer-coarse:min-h-10', cat === c ? 'border-amber bg-amber/15 text-amber2' : 'border-line text-dim hover:text-text')}>{c !== 'all' && <CategorySymbol category={c} width={20} />}{c === 'all' ? 'Tutte' : CATEGORY[c]}</button>)}
     </div>

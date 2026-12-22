@@ -43,7 +43,7 @@ function ResourceDetail({ r, onClose }: { r: ResourceId; onClose(): void }) {
 function Clock({ compact: c }: { compact?: boolean }) {
   const start = useGame((s) => s.startDate), t = useLive(250);
   return c
-    ? <div className="min-w-0 leading-none"><div className="num truncate text-[1.02rem] leading-none">{clock(start, t)}<span className="ml-1.5 text-dim">Giorno {tickToDay(t)}</span></div><div className="mt-1 truncate text-[0.78rem] leading-none text-dim">{dateShort(start, t)}</div></div>
+    ? <div className="min-w-0 leading-none"><div className="num truncate text-[1.02rem] leading-none">{clock(start, t)}<span className="ml-1.5 text-dim">Giorno {tickToDay(t)}</span></div><div className="mt-0.5 truncate text-[0.78rem] leading-tight text-dim">{dateShort(start, t)}</div></div>
     : <div className="w-[8.2rem] px-3 text-right"><div className="num text-[1.12rem] leading-none">{clock(start, t)}<span className="ml-2 text-dim">Giorno {tickToDay(t)}</span></div><div className="mt-1 text-[0.8rem] leading-none text-dim">{dateShort(start, t)}</div></div>;
 }
 function Victory({ small }: { small?: boolean }) {

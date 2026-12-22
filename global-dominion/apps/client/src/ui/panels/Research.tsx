@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { RESOURCE_IDS, TECHS, UNITS, type NationState, type TechBranch, type TechDef } from '@gd/shared';
 import { useGame } from '../../game/store.ts';
 import { BRANCH, LEVEL, duration, ticksLeft } from '../lib/format.ts';
-import { useLive, useMyProvinces } from '../lib/hooks.ts';
+import { useLayout, useLive, useMyProvinces } from '../lib/hooks.ts';
 import { missingTechs, researchSpeed, techStatus, type TechStatus } from '../lib/rules.ts';
 import { ask } from '../lib/ui.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
@@ -24,15 +24,15 @@ const STATUS: Record<TechStatus, { label: string; cls: string }> = {
   day: { label: 'In attesa', cls: 'border-line bg-raise/50 text-dim' }, locked: { label: 'Bloccata', cls: 'border-line/60 bg-transparent text-faint' },
 };
 export function ResearchPanel() {
-  const me = useGame((s) => s.me), arg = useGame((s) => s.panelArg), tick = useGame((s) => Math.floor(s.tick / 30) * 30), cmd = useGame((s) => s.command), close = () => useGame.getState().openPanel(null);
+  const side = useLayout() === 'side', me = useGame((s) => s.me), arg = useGame((s) => s.panelArg), tick = useGame((s) => Math.floor(s.tick / 30) * 30), cmd = useGame((s) => s.command), close = () => useGame.getState().openPanel(null);
   const [sel, setSel] = useState<string | null>(arg && TECHS[arg] ? arg : null), [branch, setBranch] = useState<TechBranch>((arg && TECHS[arg]?.branch) || 'infantry');
   const provinces = useMyProvinces(), labs = useMemo(() => provinces.reduce((n, p) => n + (p.buildings?.research_lab ?? 0), 0), [provinces]);
   if (!me) return null;
   const free = me.researchSlots - me.research.length, tech = sel ? TECHS[sel] : undefined, cols = Math.max(...LINES[branch].map((l) => l.techs.length));
   return (
     <Panel label="Ricerca" title="Ricerca" icon="research" width={720} sheet="full" onClose={close} sub={free > 0 ? `${free === 1 ? 'Una squadra libera' : `${free} squadre libere`}` : 'Tutte le squadre al lavoro'} bodyClass="px-2 pb-3 sm:px-3"
-      tabs={<><Slots me={me} onPick={(id) => { setSel(id); setBranch(TECHS[id]!.branch); }} /><Tabs<TechBranch> value={branch} onChange={(b) => { setBranch(b); setSel(null); }} tabs={(Object.keys(BRANCH) as TechBranch[]).map((b) => ({ id: b, label: BRANCH[b] }))} /></>}
-      footer={tech && <Detail t={tech} me={me} tick={tick} hours={tech.hours / researchSpeed(me, labs)} onPick={(id) => { setSel(id); setBranch(TECHS[id]!.branch); }} onStart={() => void cmd({ type: 'research', techId: tech.id })} />}>
+      tabs={<div className={cx('flex-none', side && 'grid grid-cols-2 [&>*]:h-12')}><Slots me={me} onPick={(id) => { setSel(id); setBranch(TECHS[id]!.branch); }} /><Tabs<TechBranch> value={branch} onChange={(b) => { setBranch(b); setSel(null); }} tabs={(Object.keys(BRANCH) as TechBranch[]).map((b) => ({ id: b, label: BRANCH[b] }))} /></div>}
+      detail={tech && <Detail t={tech} me={me} tick={tick} hours={tech.hours / researchSpeed(me, labs)} onPick={(id) => { setSel(id); setBranch(TECHS[id]!.branch); }} onStart={() => void cmd({ type: 'research', techId: tech.id })} />}>
       <div role="table" aria-label={`Ricerche: ${BRANCH[branch]}`}>
         {LINES[branch].map((l) => (
           <div key={l.key} role="row" className="flex items-stretch gap-2 border-b border-line/60 py-1.5">
@@ -61,17 +61,17 @@ function Slots({ me, onPick }: { me: NationState; onPick(id: string): void }) {
       : <div key={`free${i}`} className="flex min-h-12 items-center gap-2 bg-panel px-3 text-dim"><Icon name="plus" size={16} />Squadra libera</div>; })}</div>;
 }
 function Detail({ t, me, tick, hours, onStart, onPick }: { t: TechDef; me: NationState; tick: number; hours: number; onStart(): void; onPick(id: string): void }) {
-  const st = techStatus(me, t, tick), broke = RESOURCE_IDS.some((r) => (t.cost[r] ?? 0) > me.resources[r]), full = me.research.length >= me.researchSlots, miss = missingTechs(me, t), missIds = t.requires.filter((r) => !me.techs.includes(r));
+  const side = useLayout() === 'side', st = techStatus(me, t, tick), broke = RESOURCE_IDS.some((r) => (t.cost[r] ?? 0) > me.resources[r]), full = me.research.length >= me.researchSlots, miss = missingTechs(me, t), missIds = t.requires.filter((r) => !me.techs.includes(r));
   const why = st === 'done' ? 'Completata' : st === 'active' ? 'Ricerca in corso' : st === 'locked' ? null : st === 'day' ? `Disponibile dal giorno ${t.minDay}` : full ? 'Nessuna squadra libera' : broke ? 'Mancano risorse' : null;
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+    <div className={cx('flex flex-col gap-2', !side && 'sm:flex-row sm:items-end')}>
       <div className="min-w-0 flex-1"><div className="flex items-baseline gap-2"><h3 className="text-[1.2rem] leading-tight">{t.name}</h3>{t.unit && <button type="button" className="cond font-semibold text-ally hover:underline" onClick={() => { useGame.getState().openPanel('units', `type:${t.unit!.type}`); }}>Scheda</button>}</div>
-        <p className="mt-0.5 line-clamp-3 leading-snug text-dim">{t.description}</p>
+        <p className={cx('mt-0.5 leading-snug text-dim', !side && 'line-clamp-3')}>{t.description}</p>
         {t.effects && <p className="mt-0.5 text-good">{Object.entries(t.effects).map(([k, v]) => effectText(k, v)).join(' · ')}</p>}
         {miss.length > 0 && <p className="mt-0.5 text-dim">Richiede: {miss.map((m, i) => <button key={m} type="button" className="mr-2 text-amber2 hover:underline" onClick={() => { onPick(missIds[i]!); }}>{m}</button>)}</p>}
         {st !== 'done' && <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1"><Cost cost={t.cost} stock={me.resources} /><span className="num inline-flex items-center gap-1 text-dim"><Icon name="clock" size={14} />{duration(hours)}</span></div>}
       </div>
-      {st === 'locked' ? null : why ? <span className="cond flex min-h-9 flex-none items-center justify-center text-[1.02rem] font-semibold text-dim sm:w-44">{why}</span> : <Btn variant="primary" icon="research" className="flex-none sm:w-44" onClick={onStart}>Avvia ricerca</Btn>}
+      {st === 'locked' ? null : why ? <span className="cond flex min-h-9 flex-none items-center justify-center text-[1.02rem] font-semibold text-dim sm:w-44">{why}</span> : <Btn variant="primary" icon="research" className={cx('flex-none', side ? 'sticky bottom-0' : 'sm:w-44')} onClick={onStart}>Avvia ricerca</Btn>}
     </div>
   );
 }

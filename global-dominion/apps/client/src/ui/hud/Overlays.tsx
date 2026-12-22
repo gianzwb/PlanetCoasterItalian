@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { onGameEvents, useGame, type Toast } from '../../game/store.ts';
 import { confirmPendingOrder } from '../../game/interaction.ts';
 import { mapApi } from '../../map/mapApi.ts';
-import { duration, num, stamp } from '../lib/format.ts';
+import { clock, duration, num, stamp } from '../lib/format.ts';
 import { useLayout } from '../lib/hooks.ts';
 import { useUi } from '../lib/ui.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
@@ -20,7 +20,7 @@ export function OrderBanner() {
     <div role="status" className={cx('plate a-fade pointer-events-auto mx-auto flex max-w-full items-center gap-2.5 border-t-2 pl-3', mode === 'attack' ? 'border-t-hostile' : 'border-t-amber')}>
       <Icon name={m.icon} size={20} className={mode === 'attack' ? 'text-hostile2' : 'text-amber2'} />
       <div className="min-w-0 py-1.5"><div className="cond truncate text-[1.1rem] font-semibold leading-tight">{m.text}</div>
-        {preview && (preview.ok ? <div className="num truncate text-[0.98rem] leading-tight text-dim"><span className="text-text">{num(preview.km)} km</span> · {duration(preview.hours)} · arrivo {stamp(start, preview.arrivalTick)}</div> : <div className="truncate leading-tight text-hostile2">{preview.error ?? 'Destinazione non raggiungibile'}</div>)}
+        {preview && (preview.ok ? <div className="num truncate text-[0.98rem] leading-tight text-dim"><span className="text-text">{num(preview.km)} km</span> · {duration(preview.hours)} · arrivo {preview.hours < 24 ? clock(start, preview.arrivalTick) : stamp(start, preview.arrivalTick)}</div> : <div className="truncate leading-tight text-hostile2">{preview.error ?? 'Destinazione non raggiungibile'}</div>)}
       </div>
       <button type="button" className="cond ml-1 flex min-h-11 items-center gap-1 self-stretch border-l border-line px-3 text-[1.02rem] font-semibold text-dim hover:text-text" onClick={() => { useGame.getState().setMapMode('select'); }}><Icon name="close" size={16} />Annulla</button>
     </div>

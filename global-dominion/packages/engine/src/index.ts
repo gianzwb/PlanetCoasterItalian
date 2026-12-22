@@ -6,3 +6,4 @@ export * from './core/worldIndex.ts';
 export * from './host/session.ts';
 export * from './military/index.ts';
 export * from './systems/index.ts';
+export * from './core/newGame.ts';

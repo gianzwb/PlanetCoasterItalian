@@ -41,7 +41,7 @@ function initBuildings(ctx: Ctx, n: string, tier: number): void {
     set(p.id, 'army_base', main ? (tier === 1 ? 4 : tier === 2 ? 3 : tier === 3 ? 2 : 1) : strong && p.cityTier >= 2 ? 2 : 1);
     if (p.cityTier >= 2 || main) set(p.id, 'industry', main ? clamp(4 - tier, 1, 3) : tier <= 2 && p.cityTier === 3 ? 2 : 1);
     if (p.cityTier === 3 && tier <= 3) set(p.id, 'infrastructure', tier === 1 ? 2 : 1);
-    if (main || (p.cityTier === 3 && tier <= 3)) set(p.id, 'recruiting_office', 1);
+    set(p.id, 'recruiting_office', main && tier <= 3 ? (tier === 3 ? 1 : 2) : 1); // la fanteria si addestra in ogni città
     if (p.hasAirport && tier <= 4 && (air < [0, 14, 6, 3, 1][tier]!)) { set(p.id, 'air_base', air === 0 ? clamp(5 - tier, 1, 4) : strong && air < 4 ? 2 : 1); air++; }
     if (p.portNode !== undefined && naval < [0, 8, 4, 2, 1, 1][tier]!) { set(p.id, 'naval_base', naval === 0 ? clamp(5 - tier, 1, 4) : strong && naval < 3 ? 2 : 1); naval++; }
     if (main && tier <= 3) { set(p.id, 'hospital', 1); set(p.id, 'research_lab', tier === 1 ? 2 : 1); }

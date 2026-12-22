@@ -1,0 +1,29 @@
+# Avvio:  POSTGRES_PASSWORD=... docker compose -f apps/server/docker-compose.yml up --build
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gd
+      POSTGRES_DB: gd
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?impostare POSTGRES_PASSWORD}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gd -d gd"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+  server:
+    build:
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+    environment:
+      DATABASE_URL: postgres://gd:${POSTGRES_PASSWORD}@db:5432/gd
+      PORT: 8787
+    ports: ["${GD_PORT:-8787}:8787"]
+    depends_on:
+      db: { condition: service_healthy }
+    stop_grace_period: 20s
+    restart: unless-stopped
+volumes:
+  pgdata:

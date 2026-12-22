@@ -1,6 +1,6 @@
 import type * as GeoJSON from 'geojson';
 import { useEffect, useRef } from 'react';
-import { Map as MlMap, addProtocol, setWorkerUrl, type GeoJSONSource, type MapMouseEvent } from 'maplibre-gl';
+import { AttributionControl, Map as MlMap, addProtocol, setWorkerUrl, type GeoJSONSource, type MapMouseEvent } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { relationKey, type LngLat, type NationId, type ProvinceId, type WorldData } from '@gd/shared';
 import { audio } from '../audio/index.ts';
@@ -85,16 +85,16 @@ class MapController {
     const dense = (devicePixelRatio || 1) >= 2 && el.clientWidth < 900;
     this.map = new MlMap({
       container: el, style: buildStyle(dense ? 256 : 512), center: [14, 36], zoom: Math.max(2.4, this.minZoom()), minZoom: 0, maxZoom: MAX_ZOOM,
-      dragRotate: false, pitchWithRotate: false, touchPitch: false, keyboard: false, boxZoom: false, maxPitch: 0, fadeDuration: 180, attributionControl: { compact: true },
+      dragRotate: false, pitchWithRotate: false, touchPitch: false, keyboard: false, boxZoom: false, maxPitch: 0, fadeDuration: 180, attributionControl: false,
       transformConstrain: (c, z) => this.constrain(c, z), clickTolerance: 5, refreshExpiredTiles: false, crossSourceCollisions: true, localIdeographFontFamily: false,
       canvasContextAttributes: { antialias: false, powerPreference: 'high-performance' }, maxTileCacheZoomLevels: 4,
     });
     const m = this.map;
+    Object.assign(el, { gdMap: m }); // aggancio per i test e2e
+    m.addControl(new AttributionControl({ compact: true }), 'bottom-right');
     m.touchZoomRotate.disableRotation();
     m.scrollZoom.setWheelZoomRate(1 / 320);
     m.on('error', (e) => { if (!this.dead) console.error('[mappa]', e.error?.message ?? e); });
-    // l'attribuzione parte chiusa: resta a un tocco di distanza
-    const at = el.querySelector('.maplibregl-ctrl-attrib'); at?.classList.remove('maplibregl-compact-show'); at?.removeAttribute('open');
     m.once('load', () => { void this.setup(); });
     this.bindApi();
     this.bindInput();
@@ -135,11 +135,16 @@ class MapController {
       bindHighlight((id) => { this.highlight = id; this.paintHighlight(); });
       m.on('zoom', () => this.lazy()); this.lazy();
       m.on('moveend', () => this.sea()); this.sea();
+      this.foldAttribution();
       this.el.dataset.ready = 'true';
     } catch (e) {
       console.error('[mappa]', e);
       useGame.getState().toast({ severity: 'danger', title: 'Mappa non caricata', body: e instanceof Error ? e.message : String(e) });
     }
+  }
+  /** L'attribuzione parte chiusa: resta a un tocco di distanza. */
+  private foldAttribution(): void {
+    const a = this.el.querySelector('.maplibregl-ctrl-attrib'); a?.classList.remove('maplibregl-compact-show'); a?.removeAttribute('open');
   }
   private portFC(): GeoJSON.FeatureCollection {
     const { nodes, edges } = this.world.nav;
@@ -223,7 +228,7 @@ class MapController {
       this.arcState[i] = st;
       m.setFeatureState({ source: 'borders', id: i }, {
         k: nation ? 1 : 0, w: war ? 1 : 0, l: this.colors[l] ?? '#888888', r: r ? this.colors[r] ?? '#888888' : '#000000',
-        gl: nation ? (own(l) ? 1 : .8) : r === null ? (own(l) ? .75 : .38) : 0, gr: nation ? (own(r) ? 1 : .8) : 0,
+        gl: nation ? (own(l) ? 1 : .8) : r === null ? (own(l) ? .6 : .2) : 0, gr: nation ? (own(r) ? 1 : .8) : 0,
       });
     });
   }

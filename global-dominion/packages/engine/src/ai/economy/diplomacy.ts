@@ -43,7 +43,7 @@ function considerWar(ctx: Ctx, n: NationId, foes: readonly NationId[]): void {
   // dopo un conflitto serve tempo per riorganizzarsi: nessuno passa da una guerra all'altra senza pause
   const mem = aiMemory(s, n), rest = nat.personality === 'aggressive' ? 9 : 18;
   if (typeof mem.lastWar === 'number' && s.tick - mem.lastWar < days(rest)) return;
-  const base = { aggressive: 0.03, balanced: 0.0075, defensive: 0.002, trader: 0.0015 }[nat.personality] * (hard ? 1.5 : easy ? 0.6 : 1);
+  const base = { aggressive: 0.026, balanced: 0.006, defensive: 0.002, trader: 0.0015 }[nat.personality] * (hard ? 1.5 : easy ? 0.6 : 1);
   // il mondo si scalda gradualmente, e a muoversi sono soprattutto le potenze
   const heat = Math.min(1, (day - 2) / 22) * [1, 1.6, 1.5, 1.2, 0.8, 0.4][ctx.world.nation(n).tier]!;
   let wars = 0;

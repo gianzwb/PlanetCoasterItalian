@@ -88,7 +88,9 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
         if (rankOf(a) > rankOf(prev.lead)) { prev.lead = a; prev.heading = heading; }
         continue;
       }
-      const t: Token = { ids: [id], lead: a, x, y, r: 0, heading, side, size: a.size, hp: a.hp, moving, selected, battle: a.inBattle };
+      // ferme: sopra il punto della città, per non coprirne nome ed edifici
+      const lift = moving || a.airborne || a.domain === 'sea' || a.embarked ? 0 : zoom < 3.6 ? 12 : zoom < 4.4 ? 18 : 22 + spriteSize(zoom) * 0.42;
+      const t: Token = { ids: [id], lead: a, x, y: y - lift, r: 0, heading, side, size: a.size, hp: a.hp, moving, selected, battle: a.inBattle };
       out.push(t);
       if (!selected && !(moving && zoom >= 4)) cells.set(key, t);
     }
@@ -142,7 +144,7 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
   const drawToken = (t: Token, zoom: number, now: number, s: GameStore) => {
     const { x, y, lead } = t, col = SIDE[t.side];
     const showSprite = zoom >= 4.4 && lead.leadUnit !== null;
-    const sprite = Math.min(92, 40 + (zoom - 4.4) * 15);
+    const sprite = spriteSize(zoom);
     const sizeText = String(Math.max(1, t.size));
     if (t.selected) {
       const p = reduced ? 1 : 1 + 0.06 * Math.sin(now / 220);
@@ -289,6 +291,8 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
     },
   };
 }
+/** Lato dello sprite in pixel, crescente con lo zoom. */
+const spriteSize = (zoom: number): number => Math.max(50, Math.min(92, 50 + (zoom - 4.4) * 12));
 /** Priorità dell'unità mostrata quando più armate si sovrappongono. */
 function rankOf(a: ArmyView): number {
   if (!a.leadUnit) return 0;

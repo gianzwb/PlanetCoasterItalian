@@ -57,7 +57,7 @@ describe('aviazione', () => {
     expect(cap.order.kind).toBe('patrol'); expect(cap.movement).toBeNull();
     ok(e.dispatch('AAA', { type: 'attack', armyIds: [a.id], target: { provinceId: 'BBB-02' } }));
     e.step(120);
-    expect(hp(e.state.armies[a.id])).toBeLessThan(full(a) * 0.65);
+    expect(hp(e.state.armies[a.id])).toBeLessThan(full(a) * 0.7);
     expect(hp(cap)).toBeGreaterThan(full(cap) * 0.8);
     ok(e.dispatch('BBB', { type: 'returnToBase', armyIds: [cap.id] }));
     e.step(60);

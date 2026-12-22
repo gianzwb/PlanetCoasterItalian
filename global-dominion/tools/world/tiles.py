@@ -27,6 +27,20 @@ def dem_level(z):
     return p
 
 
+def smooth_caspian():
+    """Il DEM ha per il Caspio una batimetria a blocchi di circa 0,7°: la si leviga (una volta sola), senza toccare le rive."""
+    done = WORK / 'caspian.ok'
+    if done.exists(): return
+    a = np.load(WORK / 'dem_merc.npy', mmap_mode='r+'); n = a.shape[1]
+    X = lambda lo: int((lo + 180) / 360 * n); Y = lambda la: int((.5 - math.log(math.tan(math.pi / 4 + math.radians(la) / 2)) / (2 * math.pi)) * n)
+    v = (slice(Y(47.6), Y(36.2)), slice(X(46), X(55))); b = np.array(a[v]); w = (b < -26).astype(np.float32)
+    f = cv2.GaussianBlur(b * w, (0, 0), 46) / np.maximum(cv2.GaussianBlur(w, (0, 0), 46), 1e-3)
+    near = np.minimum(1, cv2.distanceTransform((w > 0).astype(np.uint8), cv2.DIST_L2, 5) / 40)
+    a[v] = np.where(w > 0, np.minimum(-27, -27 + (f + 27) * near * 1.15), b); a.flush()
+    for z in range(6): (WORK / f'dem_l{z}.npy').unlink(missing_ok=True)
+    done.touch()
+
+
 def noise_tex():
     p = WORK / 'noise.npy'
     if not p.exists():
@@ -252,12 +266,14 @@ def pick_z6(limit):
 def init2(z6): init(); S['z6'] = z6
 
 
-def build(limit=1080, q=(80, 80, 80, 80, 78, 74, 66)):
+def build(limit=1080, q=(80, 80, 80, 80, 78, 74, 66), only=None):
+    """only=(ovest, sud, est, nord): ridipinge solo le tessere che toccano il riquadro."""
+    smooth_caspian()
     for z in range(5, -1, -1): dem_level(z)
     noise_tex()
     z6 = pick_z6(limit)
     root = OUT / 'tiles'
-    shutil.rmtree(root, ignore_errors=True)
+    if not only: shutil.rmtree(root, ignore_errors=True)
     jobs = []
     for z in range(MAXZ + 1):
         nt = min(2, 1 << z)
@@ -265,6 +281,9 @@ def build(limit=1080, q=(80, 80, 80, 80, 78, 74, 66)):
             for ty in range(0, 1 << z, nt):
                 if z == MAXZ and not any((tx + i, ty + j) in z6 for i in range(nt) for j in range(nt)): continue
                 if z >= 3 and px2ll(0, ty, 1 << z)[1] < -66: continue
+                if only:
+                    lo0, la1 = px2ll(tx, ty, 1 << z); lo1, la0 = px2ll(tx + nt, ty + nt, 1 << z)
+                    if lo1 < only[0] or lo0 > only[2] or la1 < only[1] or la0 > only[3]: continue
                 jobs.append((z, tx, ty, nt, q[z], str(root)))
     tot = {}; cnt = {}
     with ProcessPoolExecutor(3, initializer=init2, initargs=(z6,)) as ex:
@@ -274,7 +293,8 @@ def build(limit=1080, q=(80, 80, 80, 80, 78, 74, 66)):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) > 2:  # prova: tiles.py z lng lat w h file
+    if len(sys.argv) == 6 and sys.argv[1] == 'solo': build(only=tuple(map(float, sys.argv[2:])))
+    elif len(sys.argv) > 2:  # prova: tiles.py z lng lat w h file
         z, lo, la, w, h = int(sys.argv[1]), *map(float, sys.argv[2:4]), *map(int, sys.argv[4:6])
         for k in range(5, z - 1, -1): dem_level(k)
         init(); n = TILE << z

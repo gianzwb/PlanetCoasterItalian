@@ -5,7 +5,18 @@ export interface MapApi {
   fitBounds(b: [number, number, number, number]): void;
   zoomBy(delta: number): void;
 }
-export const mapApi: MapApi = { flyTo() {}, fitBounds() {}, zoomBy() {} };
+/** Finché la mappa non è pronta si ricorda solo l'ultima inquadratura richiesta. */
+let pending: (() => void) | null = null;
+const waiting: MapApi = {
+  flyTo: (pos, zoom) => { pending = () => mapApi.flyTo(pos, zoom); },
+  fitBounds: (b) => { pending = () => mapApi.fitBounds(b); },
+  zoomBy() {},
+};
+export const mapApi: MapApi = { ...waiting };
+/** Uso interno di MapView: esegue l'inquadratura in attesa, dopo aver collegato i comandi reali. */
+export function replayCamera(): void { const p = pending; pending = null; p?.(); }
+/** Uso interno di MapView: torna alla modalità d'attesa. */
+export function detachCamera(): void { pending = null; Object.assign(mapApi, waiting); }
 
 /* ── Menu: scelta della nazione direttamente sulla mappa ── */
 type PickListener = (id: NationId) => void;

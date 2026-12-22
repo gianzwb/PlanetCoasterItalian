@@ -5,7 +5,7 @@ import type { Geometry } from './geometry.ts';
 const TOP = 84, BOTTOM = -62;
 const my = (lat: number) => .5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
 const Y0 = my(TOP), Y1 = my(BOTTOM);
-const VEIL = 'rgba(9,14,22,0.33)';
+const VEIL = 'rgba(10,16,26,0.36)';
 
 export class Fog {
   readonly canvas = document.createElement('canvas');

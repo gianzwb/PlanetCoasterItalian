@@ -65,7 +65,7 @@ function considerWar(ctx: Ctx, n: NationId, foes: readonly NationId[]): void {
     // chi è vicino a sostenitori potenti della vittima ci pensa due volte
     let guard = 0;
     for (const x in s.nations) if (x !== n && getRelation(s, x, t.id).opinion > 55 && strengthOf(ctx, x) > strengthOf(ctx, n)) guard++;
-    const chance = base * heat * prize * grudge * calm * clamp(ratio - 0.6, 0.2, 1.8) * (0.4 + clamp(t.score, 0, 1)) * (guard ? 0.45 : 1);
+    const chance = base * heat * prize * grudge * calm * clamp(ratio - 0.6, 0.2, 1.8) * (0.4 + clamp(t.score, 0, 1)) * (guard ? 0.45 : 1) * (human ? (hard ? 5 : easy ? 1 : 2.5) : 1); // pressione sul giocatore secondo la difficoltà
     if (ctx.rng() >= chance) continue;
     if (hasTreaty(s, n, t.id, 'nonAggression')) { // prima la disdetta: la guerra eventualmente seguirà
       if (nat.personality === 'aggressive' || op < -30) ctx.dispatch(n, { type: 'cancelTreaty', target: t.id, treaty: 'nonAggression' });

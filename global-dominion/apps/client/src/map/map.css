@@ -1,0 +1,7 @@
+.gd-map { position: absolute; inset: 0; background: #183546; }
+.gd-map .maplibregl-canvas { outline: none; }
+/* attribuzione compatta, sopra la barra inferiore dell'interfaccia */
+.gd-map .maplibregl-ctrl-bottom-left { bottom: calc(var(--gd-map-attrib-bottom, 64px) + env(safe-area-inset-bottom)); left: env(safe-area-inset-left); z-index: 1; }
+.gd-map .maplibregl-ctrl-attrib.maplibregl-compact { min-height: 18px; margin: 0 0 6px 6px; padding: 1px 20px 1px 6px; border-radius: 9px; background: rgba(17, 22, 27, .55); color: #cfd6da; font: 10px/16px system-ui, sans-serif; left: 0; }
+.gd-map .maplibregl-ctrl-attrib.maplibregl-compact-show { padding: 1px 8px 1px 22px; max-width: min(420px, 80vw); background: rgba(17, 22, 27, .86); }
+.gd-map .maplibregl-ctrl-attrib-button { width: 18px; height: 18px; left: 0; right: auto; opacity: .7; filter: invert(1); background-size: 16px; background-position: center; background-repeat: no-repeat; background-color: transparent; }

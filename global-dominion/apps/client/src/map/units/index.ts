@@ -240,6 +240,7 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
   // disegno sincrono al movimento: gettoni e mappa non si separano durante il trascinamento
   const onRender = () => { if (map.isMoving()) { dirty = false; last = performance.now(); draw(last); } };
   map.on('render', onRender);
+  map.on('move', invalidate); // copre anche jumpTo e l'ultimo fotogramma delle animazioni
   map.on('resize', invalidate);
   const unsub = useGame.subscribe(invalidate);
 
@@ -284,7 +285,7 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
     },
     destroy() {
       destroyed = true; cancelAnimationFrame(raf); ro.disconnect(); unsub(); unEvents();
-      map.off('render', onRender); map.off('resize', invalidate); el.removeEventListener('mousedown', onDown, true); canvas.remove();
+      map.off('render', onRender); map.off('move', invalidate); map.off('resize', invalidate); el.removeEventListener('mousedown', onDown, true); canvas.remove();
     },
   };
 }

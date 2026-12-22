@@ -71,14 +71,14 @@ export const EVENT_KINDS: EventKind[] = [
     return q < 50 ? null : { title: `Vena di terre rare vicino a ${p.cityName}`, body: `L’istituto geologico conferma: ${num(q)} unità già estratte.`, severity: 'good', province: p.id, category: 'economy', weight: 5 };
   } },
   { id: 'marketCrash', weight: 2, run(ctx, n) {
-    for (const r of ['oil', 'materials', 'electronics'] as TradableId[]) shockPrice(ctx, r, 0.8);
+    for (const r of ['oil', 'materials', 'electronics'] as TradableId[]) shockPrice(ctx, r, 0.9);
     const q = lose(ctx, n, 'money', daily(ctx, n, 'money') * 0.5);
-    return { title: 'Crollo delle borse', body: `Petrolio, materiali ed elettronica perdono circa un quinto del valore. La nazione più esposta brucia ${num(q)} di denaro.`, severity: 'warning', category: 'economy', weight: 8, global: true };
+    return { title: 'Crollo delle borse', body: `Petrolio, materiali ed elettronica perdono circa un decimo del valore. La nazione più esposta brucia ${num(q)} di denaro.`, severity: 'warning', category: 'economy', weight: 8, global: true };
   } },
   { id: 'commodityRush', weight: 3, run(ctx) {
     const r = pick(ctx, ['oil', 'rareEarths', 'electronics', 'food', 'materials'] as TradableId[]);
-    shockPrice(ctx, r, 1.28);
-    return { title: `Corsa agli acquisti: ${resourceName(r)}`, body: `Gli operatori temono interruzioni delle forniture. Prezzo in rialzo di oltre un quarto.`, severity: 'info', category: 'economy', weight: 7, global: true };
+    shockPrice(ctx, r, 1.14);
+    return { title: `Corsa agli acquisti: ${resourceName(r)}`, body: `Gli operatori temono interruzioni delle forniture. Prezzo in rialzo del 14%.`, severity: 'info', category: 'economy', weight: 7, global: true };
   } },
   { id: 'refugees', weight: 5, run(ctx, n) {
     const war = Object.keys(ctx.state.nations).find((x) => x !== n && foesOf(ctx.state, x).length > 0 && provs(ctx, n).some((p) => p.adjacent.some((q) => ctx.state.provinces[q]!.owner === x)));

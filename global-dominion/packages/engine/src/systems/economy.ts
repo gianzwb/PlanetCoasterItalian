@@ -12,6 +12,11 @@ const RESOURCE_SCALE = [280, 560, 900, 1300]; // per cityTier, al giorno
 const DEVELOPMENT = [1, 1.25, 1.1, 1, 0.85, 0.75]; // per fascia della nazione
 /** Quota di risorse prodotte ovunque, oltre a quella principale: nessuno parte da zero assoluto. */
 const BASELINE: Partial<Record<ResourceId, number>> = { food: 0.3, materials: 0.26, oil: 0.1, electronics: 0.08, rareEarths: 0.03 };
+/**
+ * Offerta mondiale desiderata, in rapporto alle entrate monetarie mondiali: ricavata dai consumi di eserciti e cantieri.
+ * La geografia decide CHI produce cosa; questo livella QUANTO se ne produce in totale, qualunque sia la mappa.
+ */
+const SUPPLY: Partial<Record<ResourceId, number>> = { food: 0.22, materials: 0.47, oil: 0.285, electronics: 0.13, rareEarths: 0.043, manpower: 0.22 };
 export const nationMoney = (gdp: number): number => Math.max(500, 6.2 * Math.sqrt(Math.max(0, gdp)));
 
 const potentials = new WeakMap<WorldIndex, Map<ProvinceId, Resources>>();
@@ -29,10 +34,16 @@ export function potential(world: WorldIndex, id: ProvinceId): Resources {
         const r = emptyResources();
         for (const k in BASELINE) r[k as ResourceId] += scale * BASELINE[k as ResourceId]!;
         r.money += (money * weight[i]!) / total;
-        r.manpower += 60 + 90 * Math.pow(Math.max(0, p.population) / 1e6, 0.6);
-        r[p.resource] += scale * (p.resource === 'money' ? 0.9 : p.resource === 'manpower' ? 0.5 : 1);
+        r.manpower += 45 + 65 * Math.pow(Math.max(0, p.population) / 1e6, 0.6);
+        r[p.resource] += scale * (p.resource === 'money' ? 0.9 : p.resource === 'manpower' ? 0.4 : 1);
         m!.set(p.id, r);
       });
+    }
+    const total = emptyResources();
+    for (const r of m.values()) add(total, r);
+    for (const k in SUPPLY) {
+      const f = clamp((SUPPLY[k as ResourceId]! * total.money) / Math.max(1, total[k as ResourceId]), 0.25, 3);
+      for (const r of m.values()) r[k as ResourceId] *= f;
     }
     potentials.set(world, m);
   }
@@ -154,11 +165,11 @@ const SHORTAGE_TEXT: Partial<Record<ResourceId, string>> = {
   oil: 'Senza carburante mezzi, navi e aerei combattono molto peggio.',
 };
 /** Accredito orario: una frazione del bilancio giornaliero, senza scendere sotto zero né oltre la capienza. */
-function accrue(ctx: Ctx, n: NationId): void {
+function accrue(ctx: Ctx, n: NationId, deals: Resources | undefined): void {
   const nat = ctx.state.nations[n]!;
   for (const r of RESOURCE_IDS) {
     // gli scambi giornalieri sono regolati a parte dalla diplomazia
-    const net = nat.income[r] - nat.expenses[r] - dealNet(ctx, n, r);
+    const net = nat.income[r] - nat.expenses[r] - (deals?.[r] ?? 0);
     const before = nat.resources[r], delta = net / 24;
     let v = before + delta;
     if (delta > 0 && v > nat.capacity[r]) v = Math.max(before, nat.capacity[r]);
@@ -171,14 +182,14 @@ function accrue(ctx: Ctx, n: NationId): void {
     } else if (listed && (net >= 0 || v > -net / 4)) nat.shortages = nat.shortages.filter((x) => x !== r);
   }
 }
-function dealNet(ctx: Ctx, n: NationId, r: ResourceId): number {
-  let v = 0;
+/** Saldo giornaliero degli scambi concordati, per nazione. */
+function dealBalances(ctx: Ctx): Record<NationId, Resources> {
+  const out: Record<NationId, Resources> = {};
   for (const id in ctx.state.tradeDeals) {
-    const d = ctx.state.tradeDeals[id]!;
-    if (d.a === n) v += (d.terms.get[r] ?? 0) - (d.terms.give[r] ?? 0);
-    else if (d.b === n) v += (d.terms.give[r] ?? 0) - (d.terms.get[r] ?? 0);
+    const { a, b, terms } = ctx.state.tradeDeals[id]!, x = (out[a] ??= emptyResources()), y = (out[b] ??= emptyResources());
+    add(x, terms.get); add(x, terms.give, -1); add(y, terms.give); add(y, terms.get, -1);
   }
-  return v;
+  return out;
 }
 /** Rallentamento di cantieri e fabbriche in crisi (0 = nessuno). */
 export const slowdown = (nat: { shortages: string[] }): number =>
@@ -191,6 +202,7 @@ export const economySystem: EngineSystem = {
     if (mem.effects.some((e) => e.until <= s.tick)) mem.effects = mem.effects.filter((e) => e.until > s.tick);
     for (const n in s.nations) if (s.nations[n]!.alive) { refreshModifiers(ctx, n); refreshCapacity(ctx, n); }
     refreshBudgets(ctx);
-    for (const n in s.nations) if (s.nations[n]!.alive) accrue(ctx, n);
+    const deals = dealBalances(ctx);
+    for (const n in s.nations) if (s.nations[n]!.alive) accrue(ctx, n, deals[n]);
   },
 };

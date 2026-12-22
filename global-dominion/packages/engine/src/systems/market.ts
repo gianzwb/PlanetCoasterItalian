@@ -42,10 +42,10 @@ export function initMarket(ctx: Ctx): void {
   const m = memory(ctx.state), total: Record<TradableId, number> = { food: 0, oil: 0, materials: 0, electronics: 0, rareEarths: 0 };
   for (const p of ctx.world.data.provinces) { const x = potential(ctx.world, p.id); for (const r of TRADABLE_IDS) total[r] += x[r]; }
   for (const r of TRADABLE_IDS) {
-    // liquidità: circa mezza giornata di produzione mondiale, con un minimo per i mondi piccoli
-    m.marketBase[r] = Math.round(Math.max(15000, total[r] * 0.5));
+    // liquidità: poco più di una giornata di produzione mondiale, con un minimo per i mondi piccoli
+    m.marketBase[r] = Math.round(Math.max(15000, total[r] * 1.3));
     m.shock[r] = 1;
-    ctx.state.market.stock[r] = Math.round(m.marketBase[r] * (0.85 + ctx.rng() * 0.3));
+    ctx.state.market.stock[r] = Math.round(m.marketBase[r] * (0.92 + ctx.rng() * 0.16));
     refreshPrice(ctx, r);
     m.dayOpen[r] = ctx.state.market.prices[r];
     ctx.state.market.history[r] = [ctx.state.market.prices[r]];

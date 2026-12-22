@@ -93,7 +93,7 @@ export function declareWar(ctx: Ctx, attacker: NationId, target: NationId): void
     allies.push(mate);
   }
   m.day.wars.push({ a: attacker, b: target, allies, betrayal });
-  if ((ctx.world.nations.get(attacker)?.tier ?? 5) + (ctx.world.nations.get(target)?.tier ?? 5) <= 6) { shockPrice(ctx, 'oil', 1.1); shockPrice(ctx, 'food', 1.04); }
+  if ((ctx.world.nations.get(attacker)?.tier ?? 5) + (ctx.world.nations.get(target)?.tier ?? 5) <= 6) { shockPrice(ctx, 'oil', 1.06); shockPrice(ctx, 'food', 1.03); }
   ctx.emit({
     type: 'warDeclared', audience: [], severity: [attacker, target, ...allies].some((x) => isHuman(s, x)) ? 'danger' : 'warning',
     title: `${N.The(attacker)} ${N.verb(attacker, 'dichiara', 'dichiarano')} guerra ${N.a(target)}`,

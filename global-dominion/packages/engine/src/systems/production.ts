@@ -7,7 +7,7 @@ import { canAfford, missingResources, pay, refund, unitLevel } from '../core/hel
 import type { CommandResult, Resources } from '../core/types.ts';
 import { spawnUnit } from '../military/index.ts';
 import { slowdown } from './economy.ts';
-import { bundleText, memory, notify, num, resourceName } from './memory.ts';
+import { bundleText, memory, notify, num, provinceList, resourceName } from './memory.ts';
 
 export const MAX_QUEUE = 5;
 const MIN_MORALE_OCCUPIED = 30;
@@ -173,9 +173,9 @@ export const productionSystem: EngineSystem = {
   id: 'production',
   tick(ctx) {
     const s = ctx.state;
-    for (const id in s.provinces) {
-      const p = s.provinces[id]!;
-      const c = p.construction;
+    for (const p of provinceList(s)) {
+      if (!p.construction && !p.production) continue;
+      const id = p.id, c = p.construction;
       if (c && s.tick >= c.endTick) {
         p.construction = null;
         p.buildings[c.building] = Math.max(p.buildings[c.building] ?? 0, c.level);
@@ -201,8 +201,7 @@ export const productionSystem: EngineSystem = {
   },
   hourly(ctx) {
     const s = ctx.state;
-    for (const id in s.provinces) {
-      const p = s.provinces[id]!;
+    for (const p of provinceList(s)) {
       if (!p.construction && !p.production && !p.queue.length) continue;
       const slow = Math.round(30 * slowdown(s.nations[p.owner]!));
       if (slow) { if (p.construction) p.construction.endTick += slow; if (p.production) p.production.endTick += slow; }

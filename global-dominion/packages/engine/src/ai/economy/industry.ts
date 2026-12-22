@@ -3,10 +3,10 @@ import {
 } from '@gd/shared';
 import type { Ctx } from '../../core/context.ts';
 import { canAfford, isAtWar, unitLevel } from '../../core/helpers.ts';
-import { foesOf, aiMemory, armiesByNation, ownedProvinces } from '../../systems/memory.ts';
+import { foesOf, aiMemory, ownedProvinces } from '../../systems/memory.ts';
 import { buildError, produceError } from '../../systems/production.ts';
 import { researchError } from '../../systems/research.ts';
-import { reserve } from './finance.ts';
+import { invested, mayInvest, reserve } from './finance.ts';
 
 /** Composizione di ripiego quando l'IA militare non ha ancora espresso preferenze. */
 const DEFAULT_MIX: UnitTypeId[] = [
@@ -27,7 +27,7 @@ export function canSustain(ctx: Ctx, n: NationId): boolean {
   if (x.expenses.money > x.income.money * (war ? 0.8 : x.personality === 'aggressive' ? 0.62 : 0.5)) return false;
   // tetto alle forze armate proporzionato al bilancio: eserciti enormi non servono a nessuno
   let units = 0;
-  for (const id of armiesByNation(ctx.state, n)) for (const u of ctx.state.armies[id]?.units ?? []) units += u.count;
+  for (const id in ctx.state.armies) { const a = ctx.state.armies[id]!; if (a.owner === n) for (const u of a.units) units += u.count; }
   if (units > x.income.money / (war ? 90 : 140) + 6) return false;
   for (const r of ['food', 'oil'] as const) { const net = x.income[r] - x.expenses[r]; if (net < 0 && x.resources[r] < -net * 4) return false; }
   return true;
@@ -58,7 +58,7 @@ export function runBuilding(ctx: Ctx, n: NationId): void {
   let busy = 0;
   for (const id of own) if (s.provinces[id]!.construction) busy++;
   if (busy >= Math.max(1, Math.round((6 - tier) * (war ? 0.8 : 1.6)))) return;
-  if (nat.expenses.money > nat.income.money * 0.85) return;
+  if (nat.expenses.money > nat.income.money * 0.85 || !mayInvest(ctx, n, 'building')) return;
   const keep = reserve(ctx, n) * 1.2;
   let best: { id: ProvinceId; b: BuildingId; score: number } | null = null;
   const offer = (id: ProvinceId, b: BuildingId, score: number) => {
@@ -87,13 +87,15 @@ export function runBuilding(ctx: Ctx, n: NationId): void {
     if (war || nat.personality === 'defensive') offer(id, 'bunker', st.adjacent.some((q) => s.provinces[q]!.owner !== n && isAtWar(s, n, s.provinces[q]!.owner)) ? 8 - (b.bunker ?? 0) * 3 : 0);
   }
   const pick = best as { id: ProvinceId; b: BuildingId } | null;
-  if (pick) ctx.dispatch(n, { type: 'build', provinceId: pick.id, building: pick.b });
+  if (!pick) return;
+  const price = BUILDINGS[pick.b].cost((s.provinces[pick.id]!.buildings[pick.b] ?? 0) + 1).money ?? 0;
+  if (ctx.dispatch(n, { type: 'build', provinceId: pick.id, building: pick.b }).ok) invested(ctx, n, 'building', price);
 }
 
 const ALL_TECHS: TechDef[] = Object.values(TECHS);
 export function runResearch(ctx: Ctx, n: NationId): void {
   const s = ctx.state, nat = s.nations[n]!;
-  if (nat.research.length >= nat.researchSlots) return;
+  if (nat.research.length >= nat.researchSlots || !mayInvest(ctx, n, 'research')) return;
   const keep = reserve(ctx, n) * 0.8, known = new Set(nat.techs), want = new Set(wanted(ctx, n)), domains = new Set<Domain>(['land']);
   for (const id of ownedProvinces(s, n)) { const b = s.provinces[id]!.buildings; if (b.air_base) domains.add('air'); if (b.naval_base) domains.add('sea'); }
   let best: TechDef | null = null, top = -Infinity;
@@ -107,5 +109,5 @@ export function runResearch(ctx: Ctx, n: NationId): void {
     score = score * (0.7 + ctx.rng() * 0.6) - (t.cost.money ?? 0) / Math.max(1500, nat.income.money * 0.6);
     if (score > top && affordable(ctx, n, t.cost, keep)) { top = score; best = t; }
   }
-  if (best) ctx.dispatch(n, { type: 'research', techId: best.id });
+  if (best && ctx.dispatch(n, { type: 'research', techId: best.id }).ok) invested(ctx, n, 'research', best.cost.money ?? 0);
 }

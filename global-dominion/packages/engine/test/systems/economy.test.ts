@@ -132,7 +132,7 @@ describe('produzione', () => {
     expect(errorOf(e, { type: 'produce', provinceId: 'AAA-02', unit: 'corvette' })).toMatch(/porto/);
     expect(errorOf(e, { type: 'produce', provinceId: 'AAA-01', unit: 'stealth_bomber' })).toMatch(/ricerca necessaria/);
     e.state.provinces['AAA-02']!.buildings.army_base = 0;
-    expect(errorOf(e, { type: 'produce', provinceId: 'AAA-02', unit: inf })).toMatch(/Base dell'esercito/);
+    expect(errorOf(e, { type: 'produce', provinceId: 'AAA-02', unit: 'recon_vehicle' })).toMatch(/Base dell'esercito/);
     e.state.nations.AAA!.resources.manpower = 0;
     expect(errorOf(e, { type: 'produce', provinceId: 'AAA-01', unit: inf })).toMatch(/manodopera/);
   });

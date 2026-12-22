@@ -47,15 +47,15 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   },
   recruiting_office: {
     id: 'recruiting_office', name: 'Ufficio reclutamento', maxLevel: 3, requiresCity: true,
-    description: 'Distretti militari e centri di addestramento: più manodopera e fanteria pronta prima.',
+    description: 'Distretti militari e centri di addestramento. Necessario per la fanteria; aumenta la manodopera e accorcia l’addestramento.',
     cost: cost({ money: 1000, materials: 500 }, 0.7), buildHours: hrs(10, 6),
     effects: [1, 2, 3].map((l) => `+${pct(E.recruitingManpower * l)} manodopera, fanteria addestrata +${pct(E.recruitingInfantrySpeed * l)} più in fretta`),
   },
   army_base: {
     id: 'army_base', name: "Base dell'esercito", maxLevel: 5, requiresCity: true,
-    description: 'Caserme, officine e depositi. Necessaria per fanteria, corazzati e unità di supporto.',
+    description: 'Caserme, officine e depositi. Necessaria per corazzati, artiglieria e unità di supporto.',
     cost: cost({ money: 1500, materials: 1200 }, 0.6, { electronics: 150 }), buildHours: hrs(14, 7),
-    effects: ['Sblocca la fanteria e i mezzi leggeri', ...[2, 3, 4, 5].map((l) => `Sblocca mezzi più avanzati, produzione terrestre +${pct(E.baseProductionSpeed * (l - 1))}`)],
+    effects: ['Sblocca blindati, artiglieria trainata e contraerea', ...[2, 3, 4, 5].map((l) => `Sblocca mezzi più avanzati, produzione terrestre +${pct(E.baseProductionSpeed * (l - 1))}`)],
   },
   air_base: {
     id: 'air_base', name: 'Base aerea', maxLevel: 5, requiresCity: true,

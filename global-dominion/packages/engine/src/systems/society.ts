@@ -101,7 +101,7 @@ function relocateCapital(ctx: Ctx, n: NationId): void {
     .sort((a, b) => Number(b.nationId === n) - Number(a.nationId === n) || Number(b.isCity) - Number(a.isCity) || b.victoryPoints - a.victoryPoints || b.population - a.population || (a.id < b.id ? -1 : 1))[0];
   if (!best) return;
   s.nations[n]!.capitalProvinceId = best.id;
-  notify(ctx, [n], { type: 'provinceLost', severity: 'danger', title: 'La capitale è caduta', body: `Il governo ${N.di(n)} si trasferisce a ${best.cityName}. Il morale crolla in tutto il Paese.`, provinceId: st.capitalProvinceId, pos: best.center });
+  notify(ctx, [n], { type: 'randomEvent', severity: 'danger', title: 'La capitale è caduta', body: `Il governo ${N.di(n)} si trasferisce a ${best.cityName}. Il morale crolla in tutto il Paese.`, provinceId: st.capitalProvinceId, pos: best.center });
 }
 function onCaptured(ctx: Ctx, id: ProvinceId, from: NationId, to: NationId): void {
   const s = ctx.state, m = memory(s), p = s.provinces[id]!, st = ctx.world.province(id), revolt = m.revolt === id;

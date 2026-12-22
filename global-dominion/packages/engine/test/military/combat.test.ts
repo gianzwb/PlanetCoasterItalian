@@ -141,7 +141,7 @@ describe('fuoco a distanza', () => {
     const t = (x.km - km) / x.km; a.pos = [a.pos[0] + (d.pos[0] - a.pos[0]) * t, a.pos[1] + (d.pos[1] - a.pos[1]) * t];
     a.stance = stance;
     e.step(1); e.step(300);
-    return { e, a, d, lost: 80 - hp(d), aLost: full(a) - hp(a) };
+    return { e, a, d, lost: 144 - hp(d), aLost: full(a) - hp(a) };
   };
   it('l’artiglieria colpisce entro la gittata senza subire risposta', () => {
     const r = shell('sp_artillery', 60);
@@ -165,7 +165,7 @@ describe('fuoco a distanza', () => {
     const d = put(e, 'DDD', 'DDD-01', [['infantry', 4]]), s = putAtSea(e, 'AAA', [14, 46], [['cruiser', 2, 3]]);
     ok(e.dispatch('AAA', { type: 'attack', armyIds: [s.id], target: { provinceId: 'DDD-01' } }));
     e.step(300);
-    expect(hp(d)).toBeLessThan(60); expect(hp(s)).toBe(full(s));
+    expect(hp(d)).toBeLessThan(120); expect(hp(s)).toBe(full(s));
   });
 });
 

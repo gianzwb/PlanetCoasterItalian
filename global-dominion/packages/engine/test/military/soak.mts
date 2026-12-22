@@ -26,6 +26,7 @@ for (let k = 0, left = +(process.env.RANDWARS ?? 0); left > 0 && k < 9999; k++) 
 }
 const own0 = Object.fromEntries(Object.values(e.state.provinces).map((p) => [p.id, p.owner]));
 let worst = 0;
+const times: number[] = [];
 const seen = new Map<string, { t0: number; t1: number; n: number }>(), st = { sorties: 0, amph: 0 };
 const flying = new Set<string>(), afloat = new Set<string>();
 const sample = () => {
@@ -38,7 +39,7 @@ const sample = () => {
 };
 for (let d = 1; d <= +days; d++) {
   t0 = performance.now();
-  for (let i = 0; i < 720; i++) { const t = performance.now(); e.step(); worst = Math.max(worst, performance.now() - t); sample(); }
+  for (let i = 0; i < 720; i++) { const t = performance.now(); e.step(); const dt = performance.now() - t; worst = Math.max(worst, dt); times.push(dt); sample(); }
   const ms = (performance.now() - t0) / 720, s = e.state, A = Object.values(s.armies);
   const bad = audit(e);
   t0 = performance.now(); militaryView(e.ctx, human); const v = performance.now() - t0;
@@ -47,7 +48,8 @@ for (let d = 1; d <= +days; d++) {
   if (s.outcome) { console.log('ESITO', s.outcome); break; }
   if (bad.length) { console.log('INCOERENZE', bad.slice(0, 8)); process.exitCode = 1; break; }
 }
-console.log('passo peggiore', worst.toFixed(1), 'ms; costo medio per tick:', [...cost].map(([k, v]) => `${k} ${(v / e.state.tick).toFixed(3)}`).join(', '));
+times.sort((a, b) => a - b);
+console.log('p50', times[times.length >> 1]!.toFixed(2), 'p95', times[Math.floor(times.length * 0.95)]!.toFixed(2), 'p99', times[Math.floor(times.length * 0.99)]!.toFixed(2), 'passo peggiore', worst.toFixed(1), 'ms; costo medio per tick:', [...cost].map(([k, v]) => `${k} ${(v / e.state.tick).toFixed(3)}`).join(', '));
 const B = [...seen.values()], stats = Object.values(e.state.nations).map((n) => n.stats);
 console.log(`battaglie ${B.length}, durata media ${(B.reduce((x, b) => x + b.t1 - b.t0, 0) / Math.max(1, B.length) / 30).toFixed(1)} h, sortite ${st.sorties}, imbarchi ${st.amph}, unità perse ${stats.reduce((x, n) => x + n.unitsLost, 0)}, conquiste ${stats.reduce((x, n) => x + n.provincesCaptured, 0)}`);
 const units: Record<string, number> = {};

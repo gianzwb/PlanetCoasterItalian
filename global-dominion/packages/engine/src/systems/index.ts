@@ -1,11 +1,20 @@
-// Di competenza dell'agente Backend/Economia. Mantenere queste esportazioni.
-import type { CommandHandlers, Ctx, EngineSystem } from '../core/context.ts';
-import type { NationId, ProvinceId, ResourceBundle } from '@gd/shared';
+import type { CommandHandlers, EngineSystem } from '../core/context.ts';
+import { diplomacyCommands, diplomacySystem } from './diplomacy.ts';
+import { economySystem } from './economy.ts';
+import { initWorld } from './init.ts';
+import { marketCommands, marketSystem } from './market.ts';
+import { invalidateOwners } from './memory.ts';
+import { productionCommands, productionSystem } from './production.ts';
+import { researchCommands, researchSystem } from './research.ts';
 
-export const economySystems: EngineSystem[] = [];
-export const economyCommands: CommandHandlers = {};
+/** Prepara la partita e tiene aggiornati gli indici derivati: deve restare il primo. */
+const setupSystem: EngineSystem = {
+  id: 'setup',
+  init: initWorld,
+  onProvinceCaptured: (ctx) => invalidateOwners(ctx.state),
+};
+export const economySystems: EngineSystem[] = [setupSystem, productionSystem, researchSystem, economySystem, marketSystem, diplomacySystem];
+export const economyCommands: CommandHandlers = { ...productionCommands, ...researchCommands, ...marketCommands, ...diplomacyCommands };
 
-/** Produzione giornaliera di una provincia (per la vista). */
-export function provinceOutput(_ctx: Ctx, _province: ProvinceId): ResourceBundle { return {}; }
-/** Dichiara guerra con tutte le conseguenze diplomatiche. Usata anche dal movimento militare. */
-export function declareWar(_ctx: Ctx, _attacker: NationId, _target: NationId): void { throw new Error('declareWar: non implementata'); }
+export { provinceOutput } from './economy.ts';
+export { declareWar } from './diplomacy.ts';

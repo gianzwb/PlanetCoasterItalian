@@ -10,7 +10,7 @@ import numba as nb
 import rasterio.features, rasterio.transform
 import shapely
 from shapely.ops import linemerge
-from shapely.geometry import shape, Point, box
+from shapely.geometry import shape, LineString, Point, box
 from common import *
 from config import *
 
@@ -119,6 +119,16 @@ def chain(co):
 def lines(g): return [np.asarray(q.coords) for q in getattr(g, 'geoms', [g]) if len(q.coords) > 1]
 
 
+def _along(co, km):
+    """Punto a `km` lungo la spezzata, con la stessa metrica di crossings."""
+    s = 0
+    for a, b in zip(co[:-1], co[1:]):
+        L = math.hypot((b[0] - a[0]) * math.cos(math.radians(a[1])), b[1] - a[1]) * KM
+        if s + L >= km: t = (km - s) / L if L else 0; return Point(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        s += L
+    return Point(co[-1][:2])
+
+
 def crossings(co):
     """Segmenti fra centri di celle vicine tagliati dalla spezzata: [(riga, colonna, verso, km lungo la spezzata)]. Verso 0 = est, 1 = sud. Un doppio taglio si annulla."""
     co = np.asarray(co, float)[:, :2]
@@ -216,12 +226,12 @@ def base(P, cities, terr):
 
     # ── strade ──
     cls = {'Major Highway': 2, 'Beltway': 2, 'Bypass': 2, 'Secondary Highway': 1, 'Road': 1, 'Unknown': 1}
-    roadcross = defaultdict(int); rows = []
+    roadcross = defaultdict(int); rows = []; rlines = []
     for f in load_ne('ne_10m_roads'):
         c = cls.get(f['properties']['type'])
         if not c or not f['geometry']: continue
         for l in lines(shape(f['geometry'])):
-            k = chain(l); rows.append((c, k))
+            k = chain(l); rows.append((c, k)); rlines.append(LineString(l))
     for c, k in sorted(rows, key=lambda q: q[0]): road[k[:, 0], k[:, 1]] = np.maximum(road[k[:, 0], k[:, 1]], c)
     for c, k in rows:
         for (r0, c0), (r1, c1) in zip(k.tolist(), k[1:].tolist()):
@@ -232,15 +242,15 @@ def base(P, cities, terr):
 
     # ── fiumi ──
     ct = shapely.STRtree([Point(q[0], q[1]) for q in cities]); cpop = np.array([q[2] for q in cities], float)
-    rivE, rivS = np.zeros_like(seaE), np.zeros_like(seaS); gaps = set(); nr = 0
+    rivE, rivS = np.zeros_like(seaE), np.zeros_like(seaS); gaps = set(); nr = 0; marks = {}; rt = shapely.STRtree(rlines)
     slow = np.isin(t, (5, 6, 3))
     byname = defaultdict(list)  # NE spezza i fiumi in tratti: i varchi vanno distanziati sul corso intero
     for n, f in enumerate(load_ne('ne_10m_rivers_lake_centerlines')):
         p = f['properties']
-        if f['geometry'] and (p['scalerank'] if p['scalerank'] is not None else 99) <= 5: byname[p.get('name') or n].append(shape(f['geometry']))
+        if f['geometry'] and river_rank(p) <= RIVER_BARRIER: byname[p.get('name') or n].append(shape(f['geometry']))
     for g in byname.values():
         for l in lines(linemerge(shapely.union_all(g)) if len(g) > 1 else g[0]):
-            X = [x for x in crossings(l) if play[x[0], x[1]]]
+            X = [x for x in crossings(l) if play[x[0], x[1]]]; before = set(gaps)
             nr += 1
             for r, c, d, km in X: (rivS if d else rivE)[r, c] = True
             if not X: continue
@@ -260,6 +270,15 @@ def base(P, cities, terr):
                 n = int((b - a) / far + .5)  # nessun tratto più lungo di una volta e mezza `far`, anche quando il fiume è corto
                 for i in range(1, n + 1):
                     at = a + (b - a) * i / (n + 1); j = min(range(len(X)), key=lambda j: abs(X[j][3] - at)); gaps.add(X[j][:3])
+            river = LineString(l); at = {x[:3]: x[3] for x in X}
+            for e in gaps - before:  # per la mappa: il punto esatto sul fiume (dove passa la strada, se c'è) e la direzione del ponte
+                q = _along(l, at[e]); rc = roadcross.get(e, 0)
+                if rc:
+                    h = [z for i in rt.query(q.buffer(.07)) for z in shapely.get_parts(rlines[i].intersection(river)) if z.geom_type == 'Point']
+                    if h: q = min(h, key=q.distance)
+                s0 = river.project(q); a, b = river.interpolate(max(0, s0 - .012)), river.interpolate(s0 + .012)
+                marks[e] = [round(q.x, 3), round(q.y, 3), rc, round(math.degrees(math.atan2(-(b.y - a.y), (b.x - a.x) * math.cos(math.radians(q.y)))) + 90) % 180]
+    json.dump(list(marks.values()), open(WORK / 'crossings.json', 'w'))
     for r, c, d in gaps: (rivS if d else rivE)[r, c] = False
     print('fiumi', nr, 'tratti di barriera', int(rivE.sum() + rivS.sum()), 'varchi', len(gaps))
     for k in links:

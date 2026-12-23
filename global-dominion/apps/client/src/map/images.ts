@@ -53,6 +53,15 @@ const docks: Draw = (g, s) => ringed(g, s, () => {
   g.fillStyle = '#b5533c'; g.fillRect(-14, -7.4, 6, 3.2); g.fillStyle = '#c9a64f'; g.fillRect(-6.6, -7.4, 6, 3.2); g.fillStyle = '#5b7f96'; g.fillRect(.8, -7.4, 6, 3.2); g.fillStyle = '#b9b3a4'; g.fillRect(8.2, -8.2, 7, 4);
   g.fillStyle = '#3c454b'; g.beginPath(); g.moveTo(-7.8, 3); g.lineTo(-5.2, 3); g.lineTo(-5.2, 12); g.lineTo(-6.5, 14.6); g.lineTo(-7.8, 12); g.fill();
 });
+/** Varchi sui fiumi: ponte in muratura dove passa una strada, traghetto o guado altrove. Disegnati di traverso al fiume. */
+const bridge: Draw = (g, s) => ringed(g, s, () => {
+  g.fillStyle = 'rgba(8,16,22,.55)'; g.fillRect(-7, -2.6, 14, 6.6);
+  g.fillStyle = '#efe3c4'; g.fillRect(-7, -2.8, 14, 5.6); g.fillStyle = '#6d6353'; g.fillRect(-7, -1.3, 14, 2.6);
+  g.fillStyle = '#2b2a26'; for (const x of [-7, 5.6]) for (const y of [-3.8, 2.4]) g.fillRect(x, y, 1.4, 1.4);
+});
+const ford: Draw = (g, s) => ringed(g, s, () => {
+  g.lineCap = 'round'; for (const [c, w] of [['rgba(8,16,22,.7)', 3.4], ['#efe3c4', 1.7]] as const) { g.strokeStyle = c; g.lineWidth = w; g.setLineDash([.1, 4]); g.beginPath(); g.moveTo(-6, 0); g.lineTo(6.2, 0); g.stroke(); } g.setLineDash([]);
+});
 const DOT: Draw = (g, s) => ringed(g, s, () => { g.fillStyle = '#efe8d8'; g.strokeStyle = 'rgba(18,23,27,.9)'; g.lineWidth = 1; g.beginPath(); g.arc(0, 0, 1.7, 0, 7); g.fill(); g.stroke(); });
 const PEAK: Draw = (g, s) => ringed(g, s, () => { g.fillStyle = '#2a2622'; g.strokeStyle = 'rgba(243,236,220,.75)'; g.lineWidth = .9; g.beginPath(); g.moveTo(0, -3.4); g.lineTo(3.6, 2.8); g.lineTo(-3.6, 2.8); g.closePath(); g.stroke(); g.fill(); });
 
@@ -63,7 +72,7 @@ export function addImages(map: MlMap): void {
   pat('p-urban', 256, blocks, 3); pat('p-hatch', 12, hatch);
   for (const t of [0, 1, 2, 3]) ico(`city-${t}`, 18, cityIcon(t));
   ico('city-cap', 22, capIcon); ico('town', 8, DOT); ico('peak', 12, PEAK);
-  ico('runway-0', 64, runway(false)); ico('runway-1', 64, runway(true)); ico('docks', 40, docks);
+  ico('runway-0', 64, runway(false)); ico('runway-1', 64, runway(true)); ico('docks', 40, docks); ico('bridge', 18, bridge); ico('ford', 18, ford);
   ico('b-air_base', 20, plate((g) => { planePath(g, .92); g.fill(); }));
   ico('b-naval_base', 20, plate((g) => anchor(g, .95)));
   ico('b-army_base', 20, plate((g) => { g.beginPath(); g.moveTo(-5, 4.6); g.lineTo(0, -5); g.lineTo(5, 4.6); g.closePath(); g.moveTo(0, -1); g.lineTo(0, 4.6); g.stroke(); }));

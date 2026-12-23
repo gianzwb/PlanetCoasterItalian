@@ -119,12 +119,23 @@ def topology(name, geoms, tol, q, free=()):
         o = [s[0][0], s[0][1]]
         for t in range(1, len(s)): o += [s[t][0] - s[t - 1][0], s[t][1] - s[t - 1][1]]
         flat.append(o)
+    # tratti di confine che corrono su un fiume maggiore: [arco, primo vertice, ultimo vertice, …]; la mappa vi mostra il fiume al posto della linea
+    riv = shapely.STRtree([LineString(l.coords[k:k + 9]) for f in load_ne('ne_10m_rivers_lake_centerlines') if f['geometry'] and river_rank(f['properties']) <= RIVER_BARRIER for l in shapely.get_parts(shape(f['geometry'])) for k in range(0, len(l.coords) - 1, 8)])
+    on = []
+    for x, (s, (l, r)) in enumerate(zip(arcs, sides)):
+        if r < 0: continue
+        c = np.array(s) / q; near = np.zeros(len(c), bool); near[riv.query(shapely.points(c), 'dwithin', .022)[0]] = True; k = 0
+        while k < len(c):
+            e = k
+            while e + 1 < len(c) and near[k] and near[e + 1]: e += 1
+            if e - k >= 2 and np.abs(np.diff(c[k:e + 1], axis=0)).sum() > .12: on += [x, k, e]
+            k = e + 1
     fr = []  # terre senza provincia: solo per la modalità strategica
     for p in free:
         c = np.round(np.asarray(p.simplify(tol).exterior.coords)[:-1] * q).astype(int); c = c[np.any(c != np.roll(c, 1, 0), 1)]
         if len(c) >= 3: fr.append([*c[0].tolist(), *np.diff(c, axis=0).ravel().tolist()])
-    write(name, {'q': q, 'provinces': provs, 'arcs': flat, 'sides': sides, 'free': fr})
-    print('   archi', len(arcs), 'vertici', sum(len(a) for a in arcs))
+    write(name, {'q': q, 'provinces': provs, 'arcs': flat, 'sides': sides, 'rivers': on, 'free': fr})
+    print('   tratti su fiume', len(on) // 3, 'archi', len(arcs), 'vertici', sum(len(a) for a in arcs))
 
 
 def spine(g, nchar, tight=.8):
@@ -172,8 +183,8 @@ def build():
     riv = [(shape(f['geometry']), f['properties']) for f in load_ne('ne_10m_rivers_lake_centerlines') if f['geometry']]
     lo, hi = [], []
     for g, p in [(g, p) for g, p in riv if not g.is_empty]:
-        r = int(p['scalerank'] or 0); nm = RIVER_IT.get(p.get('name_en')) or RIVER_IT.get(p.get('name')) or sent(p.get('name') or ''); nm = '' if '?' in nm else ' '.join(nm.split())
-        (lo if r <= 5 else hi).append(feat(g.simplify(.012 if r <= 5 else .006), r=r, name=nm))
+        r = river_rank(p); nm = RIVER_IT.get(p.get('name_en')) or RIVER_IT.get(p.get('name')) or sent(p.get('name') or ''); nm = '' if '?' in nm else ' '.join(nm.split())
+        (lo if r <= RIVER_BARRIER else hi).append(feat(g.simplify(.004 if r <= RIVER_BARRIER else .006), r=r, name=nm))
     write('rivers.geojson', fc(lo)); write('rivers-hi.geojson', fc(hi))
 
     # ── copertura del suolo per le trame ravvicinate ──
@@ -244,6 +255,8 @@ def build():
         feats.append({'type': 'Feature', 'properties': {'k': 'air', 'mil': int(mil), 'r': p['scalerank'], 'a': (hash(p['iata_code'] or p['name'] or '') if False else sum(map(ord, p['name'] or 'x')) * 37) % 180}, 'geometry': {'type': 'Point', 'coordinates': rnd(xy)}})
     for f in load_ne('ne_10m_ports'):
         feats.append({'type': 'Feature', 'properties': {'k': 'port', 'r': f['properties']['scalerank']}, 'geometry': {'type': 'Point', 'coordinates': rnd(f['geometry']['coordinates'])}})
+    for x, y, road, a in json.loads((WORK / 'crossings.json').read_text()):  # varchi della griglia di navigazione sui fiumi
+        feats.append({'type': 'Feature', 'properties': {'k': 'cross', 'r': road, 'a': a}, 'geometry': {'type': 'Point', 'coordinates': [x, y]}})
     write('places.geojson', fc(feats))
 
     # ── etichette ──

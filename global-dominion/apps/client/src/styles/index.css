@@ -76,6 +76,8 @@ body { font-family: var(--font-sans); color: var(--color-text); font-size: 0.875
   .icon-btn:hover { color: var(--color-text); background: rgb(255 255 255 / 0.06); }
   .field { width: 100%; min-height: 2.25rem; padding: 0 0.6rem; background: var(--color-ink); border: 1px solid var(--color-line); border-radius: 2px; color: var(--color-text); }
   .field::placeholder { color: var(--color-faint); }
+  .swatch { width: 2.5rem; height: 1.75rem; flex: none; padding: 0; background: none; border: 1px solid var(--color-line2); border-radius: 2px; cursor: inherit; }
+  .swatch::-webkit-color-swatch-wrapper { padding: 2px; } .swatch::-webkit-color-swatch { border: 0; } .swatch::-moz-color-swatch { border: 0; }
   .row-hit { transition: background-color 0.1s; }
   .row-hit:hover { background: rgb(255 255 255 / 0.04); }
   @media (pointer: coarse) {

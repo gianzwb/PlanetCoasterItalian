@@ -15,25 +15,25 @@ const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle
 const results = [];
 const check = (name, ok, extra = '') => { results.push(ok); console.log(`${ok ? '✓' : '✗'} ${name}${extra ? ` — ${extra}` : ''}`); };
 
+const opened = new Map();
 async function open(name, viewport, mobile = false) {
   const ctx = await browser.newContext({ viewport, hasTouch: mobile, isMobile: mobile, locale: 'it-IT' });
+  opened.set(name, ctx);
   const page = await ctx.newPage();
   page.setDefaultTimeout(30000);
-  const errors = [], navs = [];
+  const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(`eccezione: ${e.message}`));
   page.on('requestfailed', (r) => r.failure()?.errorText !== 'net::ERR_ABORTED' && errors.push(`richiesta fallita: ${r.url()}`));
   page.on('request', (r) => /^https?:/.test(r.url()) && !r.url().startsWith(site.url) && !r.url().endsWith('/favicon.ico') && errors.push(`richiesta esterna: ${r.url()}`));
   await page.goto(site.url);
   await page.waitForFunction(() => window.__gd?.getState().phase === 'menu', null, { timeout: 20000 });
-  page.on('framenavigated', (f) => { if (f === page.mainFrame()) { navs.push(page.url()); if (navs.length > 1) console.log('  navigazione', page.url()); } });
-  page.on('request', (r) => r.isNavigationRequest() && navs.length && console.log('  richiesta di navigazione', r.url()));
-  page.on('crash', () => { errors.push('pagina bloccata'); console.log('  PAGINA BLOCCATA'); });
+  page.on('crash', () => { errors.push('pagina bloccata'); });
   const t = (id) => page.getByTestId(id);
   const state = (f, arg) => page.evaluate(([src, a]) => new Function('s', 'a', `return (${src})(s, a)`)(window.__gd.getState(), a), [f.toString(), arg]);
   const until = (f, arg, timeout = 15000) => page.waitForFunction(([src, a]) => new Function('s', 'a', `return (${src})(s, a)`)(window.__gd.getState(), a), [f.toString(), arg], { timeout }).then(() => true, () => false);
   const press = (l) => (mobile ? l.tap() : l.click());
-  return { name, page, errors, navs, t, state, until, press };
+  return { name, page, errors, t, state, until, press };
 }
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
 
@@ -305,7 +305,10 @@ async function phone(name, viewport, iso, search) {
 
 const jobs = { desktop, mappa, mobilita, volo, ricognizione, telefono: () => phone('telefono', { width: 390, height: 844 }, 'JPN', 'giap'), piccolo: () => phone('piccolo', { width: 360, height: 740 }, 'BRA', 'bras'), orizzontale: () => phone('orizzontale', { width: 844, height: 390 }, 'EGY', 'egi') };
 const only = process.argv.slice(2);
-await Promise.all(Object.entries(jobs).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch((e) => check(`${k}: completato`, false, process.env.TRACE ? e.stack : e.message.split('\n')[0]))));
+// due scenari alla volta: ogni finestra con rendering software costa oltre un gigabyte
+const queue = Object.entries(jobs).filter(([k]) => !only.length || only.includes(k));
+const worker = async () => { for (let j; (j = queue.shift());) { const [k, f] = j; await f().catch((e) => check(`${k}: completato`, false, process.env.TRACE ? e.stack : e.message.split('\n')[0])); await opened.get(k)?.close(); } };
+await Promise.all([worker(), worker()]);
 await browser.close(); site.close();
 console.log(`\n${results.filter(Boolean).length}/${results.length} verifiche superate`);
 process.exit(results.every(Boolean) ? 0 : 1);

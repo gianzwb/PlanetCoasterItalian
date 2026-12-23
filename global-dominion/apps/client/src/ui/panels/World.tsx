@@ -29,8 +29,8 @@ export function MorePanel() {
     useUi.getState().setMenu('title'); g.exitToMenu();
   };
   return <Panel label="Altro" title="Altro" icon="more" width={340} sheet="full" onClose={close} bodyClass="">
-    <ul className="divide-y divide-line/60">{MORE.map((m) => <li key={m.id}><button type="button" onClick={() => useGame.getState().openPanel(m.id)} className="row-hit flex min-h-13 w-full items-center gap-3.5 px-4 py-1.5 text-left"><Icon name={m.icon} size={23} className="text-amber2" /><span className="min-w-0 flex-1"><span className="cond block text-[1.15rem] font-semibold leading-tight">{m.label}</span><span className="block truncate text-[0.84rem] text-dim">{m.hint}</span></span><Icon name="forward" size={16} className="text-faint" /></button></li>)}
-      <li><button type="button" onClick={() => void exit()} className="row-hit flex min-h-13 w-full items-center gap-3.5 px-4 text-left text-hostile2"><Icon name="exit" size={23} /><span className="cond text-[1.15rem] font-semibold">Esci al menu</span></button></li></ul>
+    <ul className="divide-y divide-line/60">{MORE.map((m) => <li key={m.id}><button type="button" data-testid={`nav-${m.id}`} onClick={() => useGame.getState().openPanel(m.id)} className="row-hit flex min-h-13 w-full items-center gap-3.5 px-4 py-1.5 text-left"><Icon name={m.icon} size={23} className="text-amber2" /><span className="min-w-0 flex-1"><span className="cond block text-[1.15rem] font-semibold leading-tight">{m.label}</span><span className="block truncate text-[0.84rem] text-dim">{m.hint}</span></span><Icon name="forward" size={16} className="text-faint" /></button></li>)}
+      <li><button type="button" data-testid="exit-menu" onClick={() => void exit()} className="row-hit flex min-h-13 w-full items-center gap-3.5 px-4 text-left text-hostile2"><Icon name="exit" size={23} /><span className="cond text-[1.15rem] font-semibold">Esci al menu</span></button></li></ul>
   </Panel>;
 }
 

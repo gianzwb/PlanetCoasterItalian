@@ -21,6 +21,12 @@ La mappa è la protagonista: una barra in alto, una in basso, **un solo pannello
 - **Conferme.** `await ask({ title, body, confirm })`; mai `window.confirm`.
 - **Colori** (`styles/index.css`, `@theme`): ambra = azione principale, rosso = ostile o mancanza, verde = positivo, azzurro = alleati e informazioni.
 
+## Notifiche (`lib/notes.ts`, `lib/notify.ts`)
+Nello stesso luogo resta solo l'evento più importante; lo stesso evento in luoghi diversi diventa una voce sola («3 province conquistate»). Un allarme non viene mai nascosto da una buona notizia. Massimo 3 su desktop, 2 su telefono sotto la barra superiore, 1 in fondo se il foglio è a tutta altezza. L'elenco completo resta in Altro › Eventi.
+
+## `data-testid` per le prove
+`menu-<continue|new|load|settings|help>`, `nation-search`, `nation-row-<ISO3>`, `nation-start`, `speed-<0|1|2|4|8>` (0 = pausa/riprendi), `speed-menu` (barra compatta sotto 1240 px: aprirlo prima di scegliere la velocità), `nav-<pannello>` (barra in basso e voci di «Altro»), `panel`, `panel-close`, `toast`, `order-<move|attack|patrol|stop|back|split|merge>`, `build-<edificio>` e `produce-<unità>` (presenti solo se l'azione è possibile o mancano solo risorse), `research-<tecnologia>` seleziona e `research-start` avvia, `market-row-<risorsa>`, `market-tab-<buy|sell>` sceglie il verso, `market-amount`, `market-<buy|sell>` conferma, `save-new`, `save-load-<id>`, `war-confirm`, `war-cancel`, `exit-menu`, `dialog-ok`, `dialog-cancel`.
+
 ## Aggiungere un pannello
 1. Aggiungere l'id a `PanelId` nello store. 2. Scrivere il componente con `<Panel label title onClose>`. 3. Registrarlo in `PANELS`. 4. Aggiungere la voce in `MORE` (`panels/World.tsx`) o in `BottomBar`.
 

@@ -42,7 +42,7 @@ export function ResearchPanel() {
             </div>
             <div className="grid flex-1 gap-1" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
               {l.techs.map((t) => { const st = techStatus(me, t, tick), on = sel === t.id;
-                return <button key={t.id} type="button" role="cell" aria-pressed={on} aria-label={`${t.name}: ${STATUS[st].label}`} onClick={() => { setSel(on ? null : t.id); }} className={cx('flex min-h-11 flex-col items-center justify-center border px-0.5 leading-none', STATUS[st].cls, on && 'outline-2 -outline-offset-1 outline-amber2')}>
+                return <button key={t.id} type="button" role="cell" data-testid={`research-${t.id}`} aria-pressed={on} aria-label={`${t.name}: ${STATUS[st].label}`} onClick={() => { setSel(on ? null : t.id); }} className={cx('flex min-h-11 flex-col items-center justify-center border px-0.5 leading-none', STATUS[st].cls, on && 'outline-2 -outline-offset-1 outline-amber2')}>
                   <span className="num text-[1.15rem] leading-none">{LEVEL[t.unit?.level ?? Number(t.id.split(':')[2])]}</span>
                   <span className="mt-1 flex items-center text-[0.76rem]">{st === 'done' ? <Icon name="check" size={13} /> : st === 'locked' ? <Icon name="lock" size={12} /> : st === 'day' ? <span className="whitespace-nowrap">g. {t.minDay}</span> : st === 'active' ? <Icon name="clock" size={13} /> : <span className="whitespace-nowrap">{duration(t.hours / researchSpeed(me, labs)).replace(' min', "'")}</span>}</span>
                 </button>; })}
@@ -71,7 +71,7 @@ function Detail({ t, me, tick, hours, onStart, onPick }: { t: TechDef; me: Natio
         {miss.length > 0 && <p className="mt-0.5 text-dim">Richiede: {miss.map((m, i) => <button key={m} type="button" className="mr-2 text-amber2 hover:underline" onClick={() => { onPick(missIds[i]!); }}>{m}</button>)}</p>}
         {st !== 'done' && <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1"><Cost cost={t.cost} stock={me.resources} /><span className="num inline-flex items-center gap-1 text-dim"><Icon name="clock" size={14} />{duration(hours)}</span></div>}
       </div>
-      {st === 'locked' ? null : why ? <span className="cond flex min-h-9 flex-none items-center justify-center text-[1.02rem] font-semibold text-dim sm:w-44">{why}</span> : <Btn variant="primary" icon="research" className={cx('flex-none', side ? 'sticky bottom-0' : 'sm:w-44')} onClick={onStart}>Avvia ricerca</Btn>}
+      {st === 'locked' ? null : why ? <span className="cond flex min-h-9 flex-none items-center justify-center text-[1.02rem] font-semibold text-dim sm:w-44">{why}</span> : <Btn data-testid="research-start" variant="primary" icon="research" className={cx('flex-none', side ? 'sticky bottom-0' : 'sm:w-44')} onClick={onStart}>Avvia ricerca</Btn>}
     </div>
   );
 }

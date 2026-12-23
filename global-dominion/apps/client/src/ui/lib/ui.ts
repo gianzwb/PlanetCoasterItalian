@@ -7,12 +7,14 @@ const defaults: Prefs = { scale: 1, reduceMotion: false, pauseOnDanger: true, no
 function load(): Prefs { try { return { ...defaults, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>) }; } catch { return defaults; } }
 export interface Dialog { title: string; body: string; confirm: string; cancel?: string; danger?: boolean; resolve(ok: boolean): void }
 interface UiStore {
+  /** Il foglio del telefono occupa tutta l'altezza: le notifiche si spostano. */
+  sheetFull: boolean;
   prefs: Prefs; dialog: Dialog | null; menu: 'title' | 'nations' | 'saves' | 'settings' | 'help';
   setPrefs(p: Partial<Prefs>): void; setDialog(d: Dialog | null): void; setMenu(m: UiStore['menu']): void;
 }
 export function applyPrefs(p: Prefs): void { document.documentElement.style.fontSize = `${16 * p.scale}px`; document.documentElement.classList.toggle('reduce-motion', p.reduceMotion); }
 export const useUi = create<UiStore>()((set, get) => ({
-  prefs: load(), dialog: null, menu: 'title',
+  sheetFull: false, prefs: load(), dialog: null, menu: 'title',
   setPrefs: (p) => { const prefs = { ...get().prefs, ...p }; try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* archiviazione non disponibile */ } applyPrefs(prefs); set({ prefs }); },
   setDialog: (dialog) => set({ dialog }), setMenu: (menu) => set({ menu }),
 }));

@@ -38,7 +38,7 @@ function Orders({ list, split, onSplit }: { list: ArmyView[]; split: boolean; on
   ];
   return (
     <div className="grid flex-none border-b border-line bg-ink/40" style={{ gridTemplateColumns: `repeat(${acts.length}, minmax(0, 1fr))` }} role="toolbar" aria-label="Ordini">
-      {acts.map((x) => <button key={x.id} type="button" aria-pressed={x.on} disabled={!!x.off} title={x.off || x.label} onClick={() => { x.run(); }} className={cx('flex min-h-13 flex-col items-center justify-center gap-1 border-r border-line/60 last:border-0 disabled:opacity-35', x.on ? (x.tone ? 'bg-hostile text-white' : 'bg-amber text-[#1b1303]') : x.tone ? 'text-hostile2 hover:bg-white/5' : 'text-text hover:bg-white/5')}><Icon name={x.icon} size={20} /><span className="cond text-[0.92rem] font-semibold leading-none">{x.label}</span></button>)}
+      {acts.map((x) => <button key={x.id} type="button" data-testid={`order-${x.id}`} aria-pressed={x.on} disabled={!!x.off} title={x.off || x.label} onClick={() => { x.run(); }} className={cx('flex min-h-13 flex-col items-center justify-center gap-1 border-r border-line/60 last:border-0 disabled:opacity-35', x.on ? (x.tone ? 'bg-hostile text-white' : 'bg-amber text-[#1b1303]') : x.tone ? 'text-hostile2 hover:bg-white/5' : 'text-text hover:bg-white/5')}><Icon name={x.icon} size={20} /><span className="cond text-[0.92rem] font-semibold leading-none">{x.label}</span></button>)}
     </div>
   );
 }

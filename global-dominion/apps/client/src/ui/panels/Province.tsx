@@ -89,7 +89,7 @@ function Build({ st, p, go }: { st: ProvinceStatic; p: ProvinceView; go(): void 
           <p className="mt-0.5 text-[0.84rem] leading-snug text-dim">{max ? d.effects[lv - 1] : <><span className="text-text">Livello {LEVEL[next]}:</span> {d.effects[next - 1]}</>}</p>
           {cost && <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1"><Cost cost={cost} stock={me?.resources} /><span className="num inline-flex items-center gap-1 text-dim"><Icon name="clock" size={14} />{duration(buildHours(me, p, b, next))}</span></div>}
         </div>
-        <div className="flex w-22 flex-none flex-col items-stretch justify-center">{max ? <span className="text-center text-[0.84rem] text-dim">Livello massimo</span> : block ? <span className="text-center text-[0.84rem] leading-tight text-dim">{block}</span> : <Btn variant={broke ? 'default' : 'primary'} disabled={broke} onClick={() => void cmd({ type: 'build', provinceId: p.id, building: b })}>{broke ? 'Mancano risorse' : lv ? 'Potenzia' : 'Costruisci'}</Btn>}</div>
+        <div className="flex w-22 flex-none flex-col items-stretch justify-center">{max ? <span className="text-center text-[0.84rem] text-dim">Livello massimo</span> : block ? <span className="text-center text-[0.84rem] leading-tight text-dim">{block}</span> : <Btn data-testid={`build-${b}`} variant={broke ? 'default' : 'primary'} disabled={broke} onClick={() => void cmd({ type: 'build', provinceId: p.id, building: b })}>{broke ? 'Mancano risorse' : lv ? 'Potenzia' : 'Costruisci'}</Btn>}</div>
       </li>;
     })}</ul>
   </>;
@@ -112,7 +112,7 @@ function Mobilize({ st, p, go }: { st: ProvinceStatic; p: ProvinceView; go(): vo
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5"><Cost cost={cost} stock={me?.resources} className="gap-x-2!" /><span className="num inline-flex items-center gap-1 text-dim"><Icon name="clock" size={14} />{duration(produceHours(me, p, t))}</span></div></div>
         <div className="flex w-20 flex-none flex-col items-stretch justify-center">{block
           ? block === 'Da ricercare' ? <button type="button" className="cond text-center font-semibold leading-tight text-ally hover:underline" onClick={() => { openPanel('research', `unit:${t}:1`); }}>Da ricercare</button> : <span className="text-center text-[0.82rem] leading-tight text-dim">{block}</span>
-          : <Btn variant={broke && !busy ? 'default' : 'primary'} disabled={full || (broke && !busy)} className="px-1!" onClick={() => void cmd({ type: 'produce', provinceId: p.id, unit: t })}>{full ? 'Coda piena' : busy ? 'Accoda' : broke ? 'Mancano risorse' : 'Mobilita'}</Btn>}</div>
+          : <Btn data-testid={`produce-${t}`} variant={broke && !busy ? 'default' : 'primary'} disabled={full || (broke && !busy)} className="px-1!" onClick={() => void cmd({ type: 'produce', provinceId: p.id, unit: t })}>{full ? 'Coda piena' : busy ? 'Accoda' : broke ? 'Mancano risorse' : 'Mobilita'}</Btn>}</div>
       </li>;
     })}</ul>
   </>;

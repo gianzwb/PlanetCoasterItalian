@@ -194,8 +194,8 @@ function scan(ctx: Ctx, me: NationId): Scan {
 /* ── Memoria degli avvistamenti (solo giocatori umani) ── */
 interface SightingX extends Sighting { name?: string; embarked?: boolean; airborne?: boolean }
 /** Cadenza della memoria, permanenza di un contatto appena perso e durata di un avvistamento (tick). */
-export const SCAN_EVERY = 5;
-const LINGER = 10, EXPIRE = 720, EXPIRE_AIR = 60;
+export const SCAN_EVERY = 10;
+const LINGER = 15, EXPIRE = 720, EXPIRE_AIR = 60;
 /** Aggiorna avvistamenti e province osservate. Va chiamata a intervalli fissi: fa parte dello stato. */
 export function remember(ctx: Ctx, me: NationId): void {
   const s = ctx.state, tick = s.tick, book = (s.intel[me] ??= { sightings: {}, seen: {} }), now = scan(ctx, me);

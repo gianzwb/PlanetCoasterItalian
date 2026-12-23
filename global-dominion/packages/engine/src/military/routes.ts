@@ -21,10 +21,11 @@ export function cleanPoints(ctx: Ctx, list: unknown): RoutePoint[] | { error: st
     const pos = city ? city.pos : p?.pos;
     if (!pos || !validPos(pos)) return { error: 'Una delle tappe ha coordinate non valide.' };
     const label = typeof p.label === 'string' ? p.label.trim().slice(0, MAX_NAME) : '';
-    out.push({ pos: [wrapLng(pos[0]), pos[1]], ...(city ? { cityId: city.id } : {}), ...(label ? { label } : {}) });
+    out.push({ pos: lngLat(pos), ...(city ? { cityId: city.id } : {}), ...(label ? { label } : {}) });
   }
   return out;
 }
+const lngLat = (p: LngLat): LngLat => [Math.abs(p[0]) > 180 ? wrapLng(p[0]) : p[0], p[1]];
 export const cleanName = (n: unknown): string => String(n ?? '').trim().replace(/\s+/g, ' ').slice(0, MAX_NAME);
 const targetOf = (p: RoutePoint): MoveTarget => (p.cityId ? { cityId: p.cityId } : { pos: p.pos });
 /** Punto geografico di una meta qualsiasi, per accodarla a una rotta. */
@@ -32,7 +33,7 @@ function pointOf(ctx: Ctx, t: MoveTarget): RoutePoint | null {
   if ('cityId' in t) { const c = ctx.world.cities.get(t.cityId); return c ? { pos: [c.pos[0], c.pos[1]], cityId: c.id, label: c.name } : null; }
   if ('provinceId' in t) { const p = ctx.world.provinces.get(t.provinceId); return p ? { pos: [p.center[0], p.center[1]], label: p.cityName } : null; }
   if ('armyId' in t) { const a = ctx.state.armies[t.armyId]; return a ? { pos: [a.pos[0], a.pos[1]] } : null; }
-  return validPos(t.pos) ? { pos: [wrapLng(t.pos[0]), t.pos[1]] } : null;
+  return validPos(t.pos) ? { pos: lngLat(t.pos) } : null;
 }
 
 /* ───────────── Esecuzione ───────────── */

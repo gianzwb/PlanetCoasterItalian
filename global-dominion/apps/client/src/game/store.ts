@@ -12,7 +12,7 @@ export type MapMode = 'select' | 'move' | 'attack' | 'patrol' | 'route' | 'group
 export type MapStyle = 'political' | 'strategic';
 /** Classi della modalità strategica. `ownNational`: il territorio proprio usa il colore nazionale invece di `own`. */
 export interface StrategicColors { own: string; ownNational: boolean; ally: string; neutral: string; enemy: string; unknown: string; uncontrolled: string }
-export const DEFAULT_STRATEGIC: StrategicColors = { own: '#3f8f4a', ownNational: false, ally: '#9ccf86', neutral: '#3d5470', enemy: '#b23a33', unknown: '#1d242c', uncontrolled: '#77766f' };
+export const DEFAULT_STRATEGIC: StrategicColors = { own: '#3f8f4a', ownNational: false, ally: '#9ccf86', neutral: '#3b5f92', enemy: '#b23a33', unknown: '#1d242c', uncontrolled: '#77766f' };
 /** Bozza di rotta in modifica sulla mappa (mapMode 'route'). Le tappe si aggiungono toccando la mappa e si trascinano. */
 export interface RouteDraft {
   armyIds: ArmyId[];

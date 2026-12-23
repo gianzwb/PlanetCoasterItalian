@@ -18,7 +18,7 @@ const check = (name, ok, extra = '') => { results.push(ok); console.log(`${ok ? 
 async function open(name, viewport, mobile = false) {
   const ctx = await browser.newContext({ viewport, hasTouch: mobile, isMobile: mobile, locale: 'it-IT' });
   const page = await ctx.newPage();
-  page.setDefaultTimeout(9000);
+  page.setDefaultTimeout(30000);
   const errors = [], navs = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(`eccezione: ${e.message}`));

@@ -205,6 +205,11 @@ async function mobilita() {
   check('arriva sul punto esatto, non su una città', await until((s, i) => !s.armies[i].motion, id, 60000), `${(km(aim ?? [0, 0], await state((s, i) => s.armies[i].pos, id))).toFixed(1)} km dalla meta; ${(km(spot, await state((s, i) => s.armies[i].pos, id))).toFixed(1)} km dal clic`);
   check('scarto dal punto toccato sotto i 6 km', km(spot, await state((s, i) => s.armies[i].pos, id)) < 6);
   await t('speed-0').click();
+  // terreno: a parità di distanza l’Appennino fuori strada costa più della pianura, e un fiume si passa solo dove c’è un ponte
+  const ask = (pos) => page.evaluate(([i, pos]) => window.__gd.getState().query({ type: 'previewMove', armyIds: [i], target: { pos }, attack: false }), [id, pos]);
+  const plain = await ask([11.9, 45.0]), peak = await ask([10.9, 46.65]), sea = await ask([-30, 45]);
+  check('percorsi: pianura e alta montagna raggiungibili, la montagna rallenta', plain.ok && peak.ok && peak.km / peak.hours < plain.km / plain.hours * 0.92, `${Math.round(plain.km)} km a ${Math.round(plain.km / plain.hours)} km/h, ${Math.round(peak.km)} km a ${Math.round(peak.km / peak.hours)} km/h`);
+  check('percorsi: in mezzo all’oceano una divisione non va, e viene detto perché', !sea.ok && !!sea.error, sea.error);
   // rotta: tre tappe, trascinamento, riordino, salvataggio, avvio, pausa, ripresa
   await view(g, [11.7, 43.8], 6.6);
   await t('order-route').click();

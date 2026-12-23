@@ -91,9 +91,9 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
     const elapsed = liveTick(s) - s.tick;
     const sel = new Set(s.selectedArmyIds);
     const out: Token[] = [];
-    const cells = new Map<string, Token>();
+    const groups = new Map<string, { t: Token; x: number; y: number }[]>();
     // raggruppa armate ferme della stessa nazione che si sovrapporrebbero
-    const cell = zoom < 3.6 ? 40 : zoom < 5 ? 34 : 24;
+    const [cw, ch] = zoom < 3.6 ? [36, 28] : zoom < 4.4 ? [40, 30] : zoom < 5.6 ? [54, 40] : [38, 26];
     const m = 60;
     for (const id in s.armies) {
       const a = s.armies[id]!;
@@ -111,9 +111,10 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
       }
       if (x < -m || y < -m || x > w + m || y > h + m) continue;
       const moving = !!a.motion;
-      const key = `${a.owner}:${a.domain === 'air' && a.airborne ? 'a' : ''}${Math.round(x / cell)}:${Math.round(y / cell)}`;
-      const prev = selected || (moving && zoom >= 4) ? undefined : cells.get(key);
-      if (prev && !prev.selected && (prev.lead.intel === 'stale') === (a.intel === 'stale')) {
+      const key = `${a.owner}:${a.domain === 'air' ? 'a' : a.domain === 'sea' ? 's' : ''}${a.intel === 'stale' ? '?' : ''}`;
+      const alone = selected || (moving && zoom >= 4);
+      const prev = alone ? undefined : groups.get(key)?.find((q) => Math.abs(q.x - x) < cw && Math.abs(q.y - y) < ch)?.t;
+      if (prev) {
         prev.ids.push(id);
         prev.hp = (prev.hp * prev.size + a.hp * a.size) / Math.max(1, prev.size + a.size);
         prev.size += a.size;
@@ -125,10 +126,10 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
       const lift = moving || a.airborne || a.domain === 'sea' || a.embarked || !inTown(s, a) ? 0 : a.intel === 'stale' || a.leadUnit === null ? 26 : zoom < 3.6 ? 12 : zoom < 4.4 ? 18 : 22 + spriteSize(zoom) * 0.42;
       const t: Token = { ids: [id], lead: a, x, y: y - lift, r: 0, heading, side, size: a.size, hp: a.hp, moving, selected, battle: a.inBattle, alt: flying ? Math.min(1, Math.max(0.15, live.v * 1.05)) : 0, trail: flying && zoom >= 4.4 ? trail : null };
       out.push(t);
-      if (!selected && !(moving && zoom >= 4)) cells.set(key, t);
+      if (!alone) { const l = groups.get(key); if (l) l.push({ t, x, y }); else groups.set(key, [{ t, x, y }]); }
     }
     // separa gettoni sovrapposti di nazioni diverse o dominî diversi
-    const gap = zoom < 5 ? 28 : 38;
+    const gap = zoom < 4.4 ? 30 : 52;
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
       const a = out[i]!, b = out[j]!;
       if (Math.abs(a.y - b.y) > gap || (a.moving && b.moving)) continue;

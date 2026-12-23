@@ -29,7 +29,7 @@ function brightenInfantry(img: HTMLImageElement, m: SpriteMeta): CanvasImageSour
     for (let d = 0; d < 8; d++) {
       const n = m.cell, x = (cell[0] + d) * n, y = cell[1] * n, grow = id === 'infantry' || id === 'special_forces' ? 0.1 : 0;
       g.clearRect(x, y, n, n);
-      g.filter = 'brightness(1.75) saturate(1.15)';
+      g.filter = 'brightness(1.32) saturate(0.85)';
       g.drawImage(img, x + n * grow, y + n * grow, n * (1 - 2 * grow), n * (1 - 2 * grow), x, y, n, n);
       g.filter = 'none';
     }

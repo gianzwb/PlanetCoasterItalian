@@ -1,7 +1,7 @@
-// Trasforma apps/client/dist (build con VITE_PACKED=1) in dist-packed: poche centinaia di file invece di migliaia.
+// Trasforma apps/client/dist-packed-src  in dist-packed: poche centinaia di file invece di migliaia.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-const src = new URL('../apps/client/dist', import.meta.url).pathname, out = new URL('../apps/client/dist-packed', import.meta.url).pathname;
+const src = new URL('../apps/client/dist-packed-src', import.meta.url).pathname, out = new URL('../apps/client/dist-packed', import.meta.url).pathname;
 if (!existsSync(join(src, 'index.html'))) throw new Error('Eseguire prima la build');
 rmSync(out, { recursive: true, force: true }); mkdirSync(join(out, 't'), { recursive: true });
 cpSync(src, out, { recursive: true, filter: (f) => !/\/(tiles\/\d+|flags)(\/|$)/.test(f.slice(src.length)) && !f.endsWith('.txt') });
@@ -15,6 +15,7 @@ for (const z of readdirSync(tiles).filter((d) => /^\d+$/.test(d))) for (const x 
 for (const [k, v] of groups) writeFileSync(join(out, 't', `${k}.json`), JSON.stringify(v));
 const world = JSON.parse(readFileSync(join(src, 'world/world.json'), 'utf8'));
 writeFileSync(join(out, 'flags.json'), JSON.stringify(Object.fromEntries(world.nations.map((n) => [n.iso2, readFileSync(join(src, 'flags', `${n.iso2}.svg`), 'utf8')]))));
+rmSync(src, { recursive: true });
 let n = 0, bytes = 0;
 for (const f of readdirSync(out, { recursive: true, withFileTypes: true })) if (f.isFile()) { n++; bytes += readFileSync(join(f.parentPath, f.name)).length; }
 console.log(`dist-packed: ${n} file, ${(bytes / 1048576).toFixed(1)} MiB`);

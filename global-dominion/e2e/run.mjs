@@ -18,6 +18,7 @@ const check = (name, ok, extra = '') => { results.push(ok); console.log(`${ok ? 
 async function open(name, viewport, mobile = false) {
   const ctx = await browser.newContext({ viewport, hasTouch: mobile, isMobile: mobile, locale: 'it-IT' });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(9000);
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(`eccezione: ${e.message}`));
@@ -50,7 +51,7 @@ async function desktop() {
   const box = await t('map').boundingBox();
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   await page.mouse.click(cx, cy);
-  check('mappa: clic sulla capitale apre la provincia', await until((s) => s.selectedProvinceId === 'ITA-01' || s.selectedArmyIds.length > 0, null, 5000), await state((s) => s.selectedProvinceId ?? `armate ${s.selectedArmyIds}`));
+  check('mappa: clic sulla capitale apre la provincia', await until((s) => s.selectedProvinceId === 'ITA-01', null, 5000), await state((s) => s.selectedProvinceId ?? `armate ${s.selectedArmyIds}`));
   await page.evaluate(() => window.__gd.getState().selectProvince('ITA-01'));
   await page.getByRole('tab', { name: 'Costruisci' }).click();
   await page.locator('[data-testid^="build-"]:not([disabled])').first().click();
@@ -59,16 +60,18 @@ async function desktop() {
   await t('produce-infantry').click();
   check('produzione avviata', await until((s) => s.provinces['ITA-01'].production?.unit === 'infantry'));
   await t('nav-research').click();
-  const tech = await page.evaluate(() => { const e = [...document.querySelectorAll('[data-testid^="research-"]:not([data-testid="research-start"])')].find((x) => /disponibile/i.test(x.getAttribute('aria-label') ?? x.title ?? '')); return e?.getAttribute('data-testid') ?? null; });
-  await t(tech ?? 'research-unit:special_forces:1').click();
-  if (await t('research-start').count()) await t('research-start').click();
+  let tech = null;
+  for (const tab of await t('panel').getByRole('tab').all()) {
+    await tab.click();
+    const free = page.locator('[data-testid^="research-"][aria-label$=": Disponibile"]').first();
+    if (await free.count()) { tech = await free.getAttribute('data-testid'); await free.click(); break; }
+  }
+  if (tech) await t('research-start').click();
   check('ricerca avviata', await until((s) => s.me.research.length > 0, null, 5000), tech ?? '');
   await t('nav-market').click();
   const food = await state((s) => s.me.resources.food);
-  if (await t('market-row-food').count()) await t('market-row-food').click();
-  await t('market-buy').first().click();
-  if (await t('dialog-ok').count()) await t('dialog-ok').click();
-  check('acquisto in borsa', await until((s, a) => Object.keys(s.me.resources).some((k) => k !== 'money' && s.me.resources[k] > a.f + 1) || s.me.resources.food > a.f, { f: food }, 5000));
+  await t('market-row-food').click(); await t('market-tab-buy').click(); await t('market-amount').fill('200'); await t('market-buy').click();
+  check('acquisto in borsa', await until((s, f) => s.me.resources.food >= f + 199, food, 5000));
   await page.screenshot({ path: `${out}desktop-borsa.png` });
 
   // ordine di attacco dalla mappa, con conferma della dichiarazione di guerra

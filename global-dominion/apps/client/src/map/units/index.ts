@@ -76,7 +76,13 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
       const selected = sel.has(id);
       if (zoom < 3 && side === 'neutral') continue; // a scala continentale solo forze rilevanti
       const { pos, heading } = livePos(a, elapsed);
-      const { x, y } = project(pos);
+      let { x, y } = project(pos);
+      // navi in porto: scostate verso il largo, così la città resta leggibile e toccabile
+      const city = a.domain === 'sea' && !a.motion && a.provinceId ? s.provinceById[a.provinceId]?.center : null;
+      if (city && zoom >= 3.6) {
+        const c = project(city), dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy), want = zoom < 4.4 ? 34 : 62;
+        if (d < want) { const k = d > 0.5 ? want / d : 0; x = c.x + (k ? dx * k : 0); y = c.y + (k ? dy * k : want); }
+      }
       if (x < -m || y < -m || x > w + m || y > h + m) continue;
       const moving = !!a.motion;
       const key = `${a.owner}:${a.domain === 'air' && a.airborne ? 'a' : ''}${Math.round(x / cell)}:${Math.round(y / cell)}`;
@@ -156,6 +162,11 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
     let plateY = y;
     if (showSprite) {
       const lift = lead.airborne ? sprite * 0.18 : 0;
+      // basetta nel colore dello schieramento: stacca la sagoma dal terreno
+      if (!lead.airborne && lead.domain !== 'sea' && !lead.embarked) {
+        g.beginPath(); g.ellipse(x, y + sprite * 0.1, sprite * 0.42, sprite * 0.25, 0, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(236,232,214,.34)'; g.fill(); g.strokeStyle = `${col}b0`; g.lineWidth = 1.2; g.stroke();
+      }
       const type = lead.embarked ? 'transport_ship' : lead.leadUnit!;
       if (drawSprite(g, type, t.heading, x, y - lift, sprite)) plateY = y + sprite * 0.36 + 7;
     }
@@ -282,6 +293,10 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
 
   return {
     hitTest(x, y) {
+      // il simbolo della città ha la precedenza sulle armate vicine
+      const s = useGame.getState();
+      const onCity = map.getZoom() >= 4 && s.world?.provinces.some((p) => { const c = project(p.center); return Math.hypot(c.x - x, c.y - y) < 11; });
+      if (onCity && !tokens.some((t) => Math.hypot(t.x - x, t.y - y) < 11)) return [];
       let best: Token | null = null, bd = Infinity;
       for (const t of tokens) { const d = Math.hypot(t.x - x, (t.y - y) * 1.05); if (d < t.r && d < bd) { bd = d; best = t; } }
       return best ? [...best.ids].sort((a, b) => Number(b === best!.lead.id) - Number(a === best!.lead.id)) : [];

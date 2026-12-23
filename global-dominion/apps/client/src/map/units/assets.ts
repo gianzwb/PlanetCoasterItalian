@@ -4,7 +4,7 @@ import { flagUrl } from '../../app/packed.ts';
 interface SpriteMeta { cell: number; cols: number; units: Partial<Record<UnitTypeId, [number, number]>> }
 const url = (p: string) => new URL(p, document.baseURI).href;
 
-let sheet: HTMLImageElement | null = null;
+let sheet: CanvasImageSource | null = null;
 let meta: SpriteMeta | null = null;
 let requested = false;
 /** Carica l'atlante degli sprite una sola volta; `onReady` richiede un ridisegno. */
@@ -13,9 +13,28 @@ export function loadSprites(onReady: () => void): void {
   requested = true;
   void fetch(url('units/sprites.json')).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status))))).then((m: SpriteMeta) => {
     const img = new Image();
-    img.onload = () => { sheet = img; meta = m; onReady(); };
+    img.onload = () => { sheet = brightenInfantry(img, m); meta = m; onReady(); };
     img.src = url('units/sprites.webp');
   }).catch(() => { requested = false; }); // senza atlante si usano i simboli
+}
+/** Alla scala della mappa i soldati sono una macchia scura: ingranditi e schiariti una volta sola, al caricamento. */
+function brightenInfantry(img: HTMLImageElement, m: SpriteMeta): CanvasImageSource {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d');
+  if (!g) return img;
+  g.drawImage(img, 0, 0);
+  for (const [id, cell] of Object.entries(m.units) as [UnitTypeId, [number, number]][]) {
+    if (UNITS[id].category !== 'infantry' || id === 'mech_infantry') continue;
+    for (let d = 0; d < 8; d++) {
+      const n = m.cell, x = (cell[0] + d) * n, y = cell[1] * n, grow = id === 'infantry' || id === 'special_forces' ? 0.1 : 0;
+      g.clearRect(x, y, n, n);
+      g.filter = 'brightness(1.75) saturate(1.15)';
+      g.drawImage(img, x + n * grow, y + n * grow, n * (1 - 2 * grow), n * (1 - 2 * grow), x, y, n, n);
+      g.filter = 'none';
+    }
+  }
+  return c;
 }
 /** Disegna lo sprite centrato in (x,y); false se non disponibile. */
 export function drawSprite(g: CanvasRenderingContext2D, type: UnitTypeId, heading: number, x: number, y: number, size: number): boolean {

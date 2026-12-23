@@ -1,8 +1,8 @@
 // Pianificazione degli ordini: la stessa logica serve comandi, anteprime e IA.
-import { UNITS, greatCircle, haversineKm, type Army, type ArmyOrder, type CityId, type LngLat, type MoveTarget, type MovementLeg, type NationId, type ProvinceId } from '@gd/shared';
+import { UNITS, haversineKm, type Army, type ArmyOrder, type CityId, type LngLat, type MoveTarget, type MovementLeg, type NationId, type ProvinceId } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { atWar, firesAtSurface, friends, isAlive, maxRange, mayEnter, statOf, type ArmyX } from './armies.ts';
-import { airSpeed, carrierRoom, inFerryRange, inReach, nearestBase, provinceBase, canStrike } from './air.ts';
+import { planAir } from './air.ts';
 import { afloat, applyRoute, halt } from './movement.ts';
 import { findRoute, locusOf, moverOf, type LegX, type Locus, type Route } from './pathfinding.ts';
 import { sliceEdge, statics } from './statics.ts';
@@ -19,7 +19,7 @@ export interface Plan {
 }
 export type Planned = Plan | { error: string };
 export const isError = (p: Planned): p is { error: string } => 'error' in p;
-const err = (error: string) => ({ error });
+export const err = (error: string) => ({ error });
 const nationName = (ctx: Ctx, n: NationId) => ctx.world.nation(n).name;
 
 /** Distanza di tiro da mantenere durante un attacco, 0 = cercare il contatto. */
@@ -39,48 +39,6 @@ export function planOrder(ctx: Ctx, a: ArmyX, target: MoveTarget, attack: boolea
     target = { provinceId: c.provinceId };
   }
   return a.domain === 'air' ? planAir(ctx, a, target, attack) : planSurface(ctx, a, target, attack, append);
-}
-
-function planAir(ctx: Ctx, a: ArmyX, target: Exclude<MoveTarget, { cityId: CityId }>, attack: boolean): Planned {
-  let pos: LngLat, order: ArmyOrder = { kind: 'move' }, base: Plan['base'], war: NationId | undefined, provinceId: ProvinceId | undefined;
-  if (attack) {
-    if (!canStrike(a)) return err('Questi velivoli non possono attaccare bersagli in superficie: usa Pattuglia.');
-    if ('armyId' in target) {
-      const t = ctx.state.armies[target.armyId];
-      if (!t || !detects(ctx, a.owner, t)) return err('Bersaglio non più visibile.');
-      if (t.airborne) return err('Il bersaglio è in volo: usa Pattuglia per intercettarlo.');
-      if (friends(ctx, a.owner, t.owner)) return err('Non puoi attaccare unità amiche.');
-      if (!atWar(ctx, a.owner, t.owner)) war = t.owner;
-      pos = t.pos; order = { kind: 'strike', targetId: t.id };
-    } else if ('provinceId' in target) {
-      const p = ctx.state.provinces[target.provinceId];
-      if (!p) return err('Provincia sconosciuta.');
-      if (friends(ctx, a.owner, p.owner)) return err('Non puoi attaccare un territorio amico.');
-      if (!atWar(ctx, a.owner, p.owner)) war = p.owner;
-      pos = ctx.world.province(p.id).center; provinceId = p.id; order = { kind: 'strike', provinceId: p.id };
-    } else return err('Seleziona un’armata o una provincia nemica da colpire.');
-    if (!inReach(ctx, a, pos)) return err('Bersaglio fuori dal raggio operativo: trasferisci il reparto in una base più vicina.');
-  } else {
-    if ('armyId' in target) {
-      const c = ctx.state.armies[target.armyId];
-      if (!c || !carrierRoom(ctx, c, a)) return err('Quella unità non può accogliere questi velivoli.');
-      pos = c.pos; base = { carrierId: c.id };
-    } else if ('provinceId' in target) {
-      if (!ctx.state.provinces[target.provinceId]) return err('Provincia sconosciuta.');
-      if (!provinceBase(ctx, a, target.provinceId)) return err('Serve una base aerea o un aeroporto amico. Per operare qui usa Pattuglia o Attacca.');
-      pos = ctx.world.province(target.provinceId).center; base = { provinceId: target.provinceId }; provinceId = target.provinceId;
-    } else { // punto in mare: portaerei nelle vicinanze
-      const b = nearestBase(ctx, a, target.pos, 60);
-      if (!b) return err('Gli aerei possono trasferirsi solo su basi aeree, aeroporti o portaerei amiche.');
-      base = b; pos = b.carrierId ? ctx.state.armies[b.carrierId]!.pos : ctx.world.province(b.provinceId!).center;
-    }
-    if (!inFerryRange(a, pos)) return err('Base troppo lontana: effettua uno scalo intermedio.');
-  }
-  const km = Math.max(0.5, haversineKm(a.pos, pos)), speed = airSpeed(a);
-  return {
-    legs: [{ to: null, edge: null, mode: 'air', points: greatCircle(a.pos, pos), km, speed }], hours: km / speed, km, embarks: false,
-    destination: { pos: [pos[0], pos[1]], ...(provinceId ? { provinceId } : {}) }, order, ...(base ? { base } : {}), ...(war ? { war } : {}),
-  };
 }
 
 /** Punto di mare navigabile più vicino a una posizione. */

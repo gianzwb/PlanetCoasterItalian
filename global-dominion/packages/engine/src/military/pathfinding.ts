@@ -222,7 +222,7 @@ const seaCost = (v: number): CellCost => ({ table: SEA_TABLE, prov: () => 1, avo
 const SEA_TABLE = new Float64Array(27);
 export const seaSpeed = (m: Mover): number => (m.naval ? m.speed : TRANSPORT_SPEED);
 
-const freeLeg = (p: GridPath, mode: 'land' | 'sea', to: NodeId | null): LegX => ({ to, edge: null, mode, points: p.points, km: p.km, speed: p.km / Math.max(1e-6, p.hours), ...(mode === 'land' && p.speeds.some((v) => v !== p.speeds[0]) ? { speeds: p.speeds } : {}), k0: 0, k1: p.km });
+const freeLeg = (p: GridPath, mode: 'land' | 'sea', to: NodeId | null): LegX => ({ to, edge: null, mode, points: p.points, km: p.km, speed: p.hours > 0 && p.km > 0 ? p.km / p.hours : 30, ...(mode === 'land' && p.speeds.some((v) => v !== p.speeds[0]) ? { speeds: p.speeds } : {}), k0: 0, k1: p.km });
 function seaLeg(points: LngLat[], v: number, to: NodeId | null): LegX {
   let km = 0;
   for (let i = 1; i < points.length; i++) km += haversineKm(points[i - 1]!, points[i]!);
@@ -327,7 +327,7 @@ function viaGraph(ctx: Ctx, s: Statics, m: Mover, from: Place, to: Place, o: Tra
       while (!remote.has(to) && k > 0 && legs[k - 1]!.mode === 'land' && legs[k - 1]!.edge !== null && (k === legs.length || haversineKm(startOf(ctx, legs[k]!), to.pos) < 90) && (k > 1 || Array.isArray(start) || 'node' in start)) k--;
       const done = attach(k, legs.length, (i) => (i < legs.length ? startNode(ctx, legs[i]!) : last), (n) => gridPath(grid, cost, provs, nodes[n]!.pos, to.pos, { exactGoal: to.exact === true, goalSnap: snapCells(grid.res, to), maxNodes: REMOTE_NODES }));
       if (!done) return null;
-      legs.splice(done.at, Infinity, freeLeg(done.path, 'land', null));
+      legs.splice(done.at, Infinity, ...(done.path.km > 0.05 ? [freeLeg(done.path, 'land', null)] : []));
     }
   }
   if (!from.at) {
@@ -337,7 +337,7 @@ function viaGraph(ctx: Ctx, s: Statics, m: Mover, from: Place, to: Place, o: Tra
       const done = attach(-k, 0, (i) => (i < 0 ? legs[-i - 1]!.to! : first), (n) => gridPath(grid, cost, provs, from.pos, nodes[n]!.pos, { exactGoal: true, maxNodes: REMOTE_NODES }));
       if (!done) return null;
       const n = done.at < 0 ? legs[-done.at - 1]!.to! : first;
-      legs.splice(0, -done.at, freeLeg(done.path, 'land', n));
+      legs.splice(0, -done.at, ...(done.path.km > 0.05 ? [freeLeg(done.path, 'land', n)] : []));
     }
   }
   if (!o.light) smoothSea(ctx, legs, v);

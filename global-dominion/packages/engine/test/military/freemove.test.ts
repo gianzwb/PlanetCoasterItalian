@@ -97,6 +97,26 @@ describe('movimento libero', () => {
   });
 });
 
+it('partenza esattamente dal centro o dal porto: tempi finiti anche con imbarco', () => {
+  const e = game(), nodes = e.world.data.nav.nodes;
+  for (const n of ['BBB', 'CCC', 'DDD']) editRelation(e.state, 'AAA', n).treaties.push('rightOfWay');
+  let sea = 0;
+  for (const p of e.world.nation('AAA').provinceIds.map((id) => e.world.province(id))) for (const q of e.world.data.provinces) {
+    if (q.nationId === 'AAA') continue;
+    for (const node of [p.landNode, p.portNode]) {
+      if (node === undefined) continue;
+      const a = put(e, 'AAA', p.id, [['infantry', 1]]);
+      a.pos = [...nodes[node]!.pos]; a.node = null;
+      const r = e.query('AAA', { type: 'previewMove', armyIds: [a.id], target: { provinceId: q.id } });
+      delete e.state.armies[a.id];
+      if (!r.ok) continue;
+      if (r.embarks) sea++;
+      expect(Number.isFinite(r.hours), `${p.id} → ${q.id}`).toBe(true); expect(Number.isInteger(r.arrivalTick)).toBe(true);
+    }
+  }
+  expect(sea).toBeGreaterThan(5);
+});
+
 describe('ordini', () => {
   it('trincerarsi: il bonus cresce in 12 ore, si perde muovendosi, vale nel punto indicato', () => {
     const e = game(), a = put(e, 'AAA', 'AAA-01', [['infantry', 2]]);

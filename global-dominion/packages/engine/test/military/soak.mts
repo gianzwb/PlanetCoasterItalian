@@ -8,7 +8,7 @@ import { audit } from './audit.ts';
 
 const [days = '30', seed = '1', dir = 'apps/client/public/world', who] = process.argv.slice(2);
 const read = async (n: string): Promise<unknown> => JSON.parse(readFileSync(`${dir}/${n}`, 'utf8'));
-const world: WorldData = existsSync(`${dir}/navgrid.json`) ? await loadWorld(read) : existsSync(`${dir}/world.json`) && ((await read('world.json')) as WorldData).cities ? ((await read('world.json')) as WorldData) : createBigWorld();
+const world: WorldData = existsSync(`${dir}/navgrid.json`) ? await loadWorld(read) : existsSync(`${dir}/world.json`) && ((await read('world.json')) as WorldData).cities ? ((await read('world.json')) as WorldData) : createBigWorld(1, Number(process.env.CELLA ?? 2.6));
 const human = who ?? (world.nations.some((n) => n.id === 'ITA') ? 'ITA' : world.nations[0]!.id);
 const cost = new Map<string, number>();
 for (const s of SYSTEMS) for (const k of ['tick', 'hourly', 'daily'] as const) { const f = s[k]; if (f) (s as unknown as Record<string, unknown>)[k] = (ctx: never) => { const t = performance.now(); (f as (c: never) => void).call(s, ctx); cost.set(`${s.id}.${k}`, (cost.get(`${s.id}.${k}`) ?? 0) + performance.now() - t); }; }

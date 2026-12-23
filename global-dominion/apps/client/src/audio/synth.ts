@@ -121,6 +121,16 @@ export class Kit {
 const N = (semi: number, base = 220): number => base * 2 ** (semi / 12);
 
 export const RECIPES: Record<SoundId, Recipe> = {
+  // postbruciatore che sale e si allontana
+  takeoff: (k, t) => {
+    k.noise(t, { d: 2.2, g: 0.55, brown: true, f: 260, to: 1500, a: 0.7 }); k.noise(t, { d: 1.9, g: 0.12, filter: 'bandpass', f: 900, to: 3400, q: 1.6, a: 0.6 });
+    k.noise(t, { d: 2, g: 0.25, brown: true, f: 700, to: 160, a: 0.2, at: 0.9, out: k.send }); return 2.9;
+  },
+  // motori al minimo, poi il tocco delle ruote
+  landing: (k, t) => {
+    k.noise(t, { d: 1.3, g: 0.1, filter: 'bandpass', f: 2600, to: 900, q: 2, a: 0.3 }); k.noise(t, { d: 1.6, g: 0.35, brown: true, f: 900, to: 180, a: 0.3 });
+    for (const at of [0.85, 1.02]) k.noise(t, { d: 0.1, g: 0.2 * k.vary(0.2), filter: 'bandpass', f: 1500, to: 800, q: 4, at }); return 1.7;
+  },
   click: (k, t) => { k.tone(t, { f: 1750 * k.vary(0.03), to: 1100, d: 0.035, g: 0.2, type: 'triangle' }); k.noise(t, { d: 0.014, g: 0.16, filter: 'highpass', f: 3200 }); return 0.05; },
   open: (k, t) => { k.noise(t, { d: 0.16, g: 0.16, filter: 'bandpass', f: 700, to: 3000, q: 1.2, a: 0.05 }); k.tone(t, { f: 440, to: 660, d: 0.13, g: 0.13, type: 'triangle', a: 0.02 }); return 0.2; },
   close: (k, t) => { k.noise(t, { d: 0.14, g: 0.15, filter: 'bandpass', f: 2600, to: 600, q: 1.2, a: 0.02 }); k.tone(t, { f: 600, to: 390, d: 0.12, g: 0.12, type: 'triangle', a: 0.01 }); return 0.18; },

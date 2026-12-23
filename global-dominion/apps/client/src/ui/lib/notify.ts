@@ -3,13 +3,15 @@ import { useGame } from '../../game/store.ts';
 import { merge, noteOf, type Note } from './notes.ts';
 
 const live = new Map<number, Note>();
+/** Città a cui si riferisce una notifica, per aprirne la scheda. */
+export const cityOf = (toast: number): string | undefined => live.get(toast)?.cityId;
 /** Mostra gli eventi, combinandoli tra loro e con le notifiche ancora a schermo. */
 export function notify(events: GameEvent[]): void {
   const s0 = useGame.getState(), alive = new Set(s0.toasts.map((t) => t.id)), gone: number[] = [];
   for (const id of live.keys()) if (!alive.has(id)) live.delete(id);
   let slots: { id: number | null; note: Note }[] = [...live].map(([id, note]) => ({ id, note }));
   for (const e of events) {
-    let n = noteOf(e, e.provinceId ? s0.provinceById[e.provinceId]?.cityName : undefined), drop = false;
+    let n = noteOf(e, (typeof e.data?.cityId === 'string' ? s0.cityById[e.data.cityId]?.name : undefined) ?? (e.provinceId ? s0.provinceById[e.provinceId]?.cityName : undefined)), drop = false;
     for (const s of [...slots]) {
       const m = merge(s.note, n);
       if (m === 'drop') { drop = true; break; }

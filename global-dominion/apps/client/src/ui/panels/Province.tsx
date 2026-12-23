@@ -4,9 +4,11 @@ import { useGame } from '../../game/store.ts';
 import { focusOn } from '../lib/camera.ts';
 import { CITY_TIER, RESOURCE, TERRAIN, compact, num, pct, plural, signed, ticksLeft } from '../lib/format.ts';
 import { isIdle, useAttitude, useLive } from '../lib/hooks.ts';
+import { hasAirfield } from '../lib/rules.ts';
 import { Icon } from '../components/Icon.tsx';
 import { Bar, Btn, Flag, H, IconBtn, NationTag, ResIcon, Row, Tabs, cx } from '../components/kit.tsx';
 import { Panel } from '../components/Panel.tsx';
+import { Airfield } from './Air.tsx';
 import { ArmyRow, AttitudeTag } from './shared.tsx';
 import { Build, BuildingList, Jobs, KindBadge, KindTag, More, SeenNote } from './site.tsx';
 
@@ -32,7 +34,8 @@ export function ProvincePanel() {
   );
 }
 function Overview({ st, p, mine, goBuild }: { st: ProvinceStatic; p: ProvinceView; mine: boolean; goBuild(): void }) {
-  const armies = useGame((s) => s.armies), here = useMemo(() => Object.values(armies).filter((a) => a.provinceId === p.id), [armies, p.id]), att = useAttitude(p.owner), historic = st.nationId !== p.owner;
+  const air = useGame((s) => mine && hasAirfield(st, s.cities)), armies = useGame((s) => s.armies), att = useAttitude(p.owner), historic = st.nationId !== p.owner;
+  const here = useMemo(() => Object.values(armies).filter((a) => a.provinceId === p.id && !(air && a.base?.provinceId === p.id)), [armies, p.id, air]);
   return <>
     <SeenNote p={p} />
     {!mine && <Row label="Controllo"><span className="flex items-center gap-2 font-sans font-medium"><NationTag id={p.owner} /><AttitudeTag a={att} /></span></Row>}
@@ -42,7 +45,7 @@ function Overview({ st, p, mine, goBuild }: { st: ProvinceStatic; p: ProvinceVie
     {p.visible && <Row label="Morale"><span className="flex items-center gap-2"><Bar value={p.morale / 100} tone="auto" className="w-24" label="Morale" />{pct(p.morale)}</span></Row>}
     <Row label="Punti vittoria"><span className="inline-flex items-center gap-1"><Icon name="star" size={14} className="text-amber" />{st.victoryPoints}</span></Row>
     <Row label="Risorsa principale"><span className="inline-flex items-center gap-1.5 font-sans font-medium"><ResIcon r={st.resource} size={16} />{RESOURCE[st.resource].name}</span></Row>
-    <Row label="Centro amministrativo"><span className="font-sans font-medium">{st.cityName}</span></Row>
+    <Row label={st.cityIds.length ? 'Centro amministrativo' : 'Località principale'}><span className="font-sans font-medium">{st.cityName}</span></Row>
     {st.strategic && <Row label="Posizione strategica"><span className="font-sans font-medium">{st.strategic}</span></Row>}
     {mine && p.morale < 35 && <p className="mt-2 border-l-2 border-hostile bg-hostile/10 px-2 py-1.5 leading-snug text-hostile2">Morale basso: la produzione cala e può scoppiare una rivolta. Lascia una guarnigione.</p>}
     <H>{st.cityIds.length ? `Città (${st.cityIds.length})` : 'Città'}</H>
@@ -53,6 +56,7 @@ function Overview({ st, p, mine, goBuild }: { st: ProvinceStatic; p: ProvinceVie
     <H right={mine && <More onClick={goBuild}>Costruisci</More>}>Edifici nel territorio</H>
     <BuildingList buildings={p.visible ? p.buildings : undefined} empty="Nessuna industria, infrastruttura o fortificazione." />
     {!!p.buildingDamage && p.buildingDamage > 0.01 && <Row label="Danni alle strutture" className="mt-2"><span className="flex items-center gap-2 text-hostile2"><Bar value={p.buildingDamage} tone="hostile" className="w-20" label="Danni" />{pct(p.buildingDamage * 100)}</span></Row>}
+    {air && <Airfield st={st} />}
     <H>{mine ? 'Forze presenti' : 'Forze avvistate'}</H>
     {here.length ? <ul className="-mx-3">{here.map((a) => <ArmyRow key={a.id} a={a} />)}</ul> : <p className="text-dim">{mine ? 'Nessuna guarnigione.' : p.visible ? 'Nessuna unità in vista.' : 'Provincia fuori dal raggio di osservazione.'}</p>}
     {st.adjacent.length > 0 && <Neighbours st={st} />}

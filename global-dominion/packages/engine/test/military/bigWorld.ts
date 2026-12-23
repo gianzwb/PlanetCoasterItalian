@@ -1,15 +1,15 @@
 import { deriveCities } from '@gd/shared/testing';
 import { haversineKm, type LngLat, type NationStatic, type NavEdge, type NavNode, type NationTier, type ProvinceStatic, type Terrain, type WorldData } from '@gd/shared';
 
-/** Pianeta sintetico a scala reale (~1100 province, ~170 nazioni, ~4000 nodi) per misurare le prestazioni senza dati geografici. */
-export function createBigWorld(seed = 1): WorldData {
+/** Pianeta sintetico a scala reale (S = lato delle province in gradi; ~1100 province, ~170 nazioni, ~4000 nodi) per misurare le prestazioni senza dati geografici. */
+export function createBigWorld(seed = 1, S = 2.6): WorldData {
   let r = seed;
   const rng = () => { r = (r * 1664525 + 1013904223) >>> 0; return r / 4294967296; };
   const nodes: NavNode[] = [], edges: NavEdge[] = [], provinces: ProvinceStatic[] = [];
   const blobs: [number, number, number, number][] = [[-100, 45, 34, 20], [-60, -15, 20, 26], [15, 50, 24, 13], [20, 5, 26, 30], [80, 45, 60, 20], [105, 15, 22, 16], [134, -25, 18, 11], [48, 25, 16, 12]];
   const isLand = (x: number, y: number) => blobs.some(([cx, cy, a, b]) => ((x - cx) / a) ** 2 + ((y - cy) / b) ** 2 < 1);
   const terr: Terrain[] = ['plains', 'plains', 'forest', 'hills', 'mountains', 'desert', 'jungle'];
-  const S = 2.6, cols = Math.floor(360 / S), rows = Math.floor(130 / S), id: number[][] = [];
+  const cols = Math.floor(360 / S), rows = Math.floor(130 / S), id: number[][] = [];
   const cell = (c: number, k: number): LngLat => [-180 + (c + 0.5) * S + (rng() - 0.5) * 0.8, -55 + (k + 0.5) * S + (rng() - 0.5) * 0.8];
   const node = (pos: LngLat, kind: NavNode['kind'], provinceId?: string) => { nodes.push({ id: nodes.length, pos, kind, ...(provinceId ? { provinceId } : {}) }); return nodes.length - 1; };
   const edge = (a: number, b: number, mode: NavEdge['mode']) => {

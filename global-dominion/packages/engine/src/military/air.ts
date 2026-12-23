@@ -126,7 +126,7 @@ function follow(ctx: Ctx, a: ArmyX, legs: MovementLeg[], order: ArmyOrder, dest?
   }
   delete x.slack; delete x.eta;
   x.rem = burnAhead(a, e);
-  x.readyTick = 0;
+  x.readyTick = 0; delete x.rate;
   x.phase = flightPhase(a, e);
   if (order.kind !== 'patrol') delete x.home;
 }
@@ -440,10 +440,15 @@ export function startAirRoute(ctx: Ctx, a: ArmyX, plan: AirRoutePlan): void { la
 
 /* ── Ciclo di ogni tick ── */
 export function airTick(ctx: Ctx, a: ArmyX, ph: number): void {
-  const x = airOf(a), tick = ctx.state.tick, e = envelope(a);
+  const x = airOf(a), tick = ctx.state.tick;
   if (!a.airborne) {
     const c = a.base?.carrierId ? ctx.state.armies[a.base.carrierId] : undefined;
     if (c) { a.pos = [c.pos[0], c.pos[1]]; a.heading = c.heading; }
+    if (x.phase === 'ready' && x.fuel >= 1 && a.order.kind === 'idle') return; // fermo e pronto: il caso di gran lunga più frequente
+  }
+  const e = envelope(a);
+  if (!a.airborne) {
+    if (tick % TICKS_PER_HOUR === 0) delete x.rate; // tutti alla stessa ora: l'affollamento delle basi si conta una volta sola
     if (x.fuel < 1 && !refuelStep(ctx, a, e) && !x.warned) {
       x.warned = true;
       if (isHuman(ctx, a)) ctx.emit({ type: 'shortage', audience: [a.owner], severity: 'warning', title: `${a.name}: manca il petrolio`, body: 'Le scorte nazionali non bastano per il pieno: il rifornimento procede molto lentamente.', pos: [a.pos[0], a.pos[1]], armyId: a.id, data: { resource: 'oil' } });

@@ -1,13 +1,16 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import pg from 'pg';
 import { WebSocket } from 'ws';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { HostMessage, SaveGame } from '@gd/shared';
+import { relationKey, type Command, type HostMessage, type SaveGame } from '@gd/shared';
 import { createMiniWorld } from '@gd/shared/testing';
-import { GameEngine } from '@gd/engine';
+import { GameEngine, SCHEMA, spawnUnit } from '@gd/engine';
+import { LIMITS, commandError, pack, queryError, unpack } from '../src/codec.ts';
+import { newToken, playerOf } from '../src/security.ts';
 import { startServer, type RunningServer, type ServerOptions } from '../src/server.ts';
 import { PostgresStore } from '../src/storage/postgres.ts';
 import { SqliteStore } from '../src/storage/sqlite.ts';
@@ -72,7 +75,7 @@ for (const b of backends) describe.skipIf(b.name === 'postgres' && !pgReady)(`se
   it('salvataggi: ciclo completo, anche compresso', async () => {
     const s = makeSave(); expect((await api.call('PUT', '/api/saves/s1', s)).status).toBe(204);
     const z = { ...s, meta: { ...s.meta, id: 's2', savedAt: 2000, auto: true } }; expect((await api.call('PUT', '/api/saves/s2', gzipSync(JSON.stringify(z)), { 'content-encoding': 'gzip' })).status).toBe(204);
-    expect((await api.call('GET', '/api/saves')).data.map((m: { id: string }) => m.id)).toEqual(['s2', 's1']); expect((await api.call('GET', '/api/saves')).data[0]).toEqual(z.meta);
+    expect((await api.call('GET', '/api/saves')).data.map((m: { id: string }) => m.id)).toEqual(['s2', 's1']); expect((await api.call('GET', '/api/saves')).data[0]).toEqual({ ...z.meta, schema: SCHEMA });
     const back = (await api.call('GET', '/api/saves/s1')).data as SaveGame; expect(back).toEqual(JSON.parse(JSON.stringify(s))); expect(() => GameEngine.load(world, back).step(30)).not.toThrow();
     await api.call('PUT', '/api/saves/s1', { ...s, meta: { ...s.meta, name: 'Rinominata' } }); expect((await api.call('GET', '/api/saves')).data).toHaveLength(2); expect((await api.call('GET', '/api/saves')).data[1].name).toBe('Rinominata');
     expect((await api.call('DELETE', '/api/saves/s2')).status).toBe(204); expect((await api.call('DELETE', '/api/saves/s2')).status).toBe(404); expect((await api.call('GET', '/api/saves/s2')).status).toBe(404);
@@ -114,6 +117,90 @@ for (const b of backends) describe.skipIf(b.name === 'postgres' && !pgReady)(`se
     const s = (await api.call('POST', '/api/sessions', { options: { nationId: 'BBB', difficulty: 'easy' } })).data, t = (await api.call('POST', `/api/sessions/${s.id}/ticket`)).data, url = `ws://127.0.0.1:${srv.port}${t.path}`;
     const refused = (u: string, o?: object) => new Promise<number>((r) => { const w = new WebSocket(u, o); w.on('unexpected-response', (_q, x) => { r(x.statusCode!); w.on('error', () => {}); w.terminate(); }); w.on('open', () => { r(0); w.close(); }); w.on('error', () => {}); });
     expect(await refused(url, { origin: 'http://malevolo.example' })).toBe(403); const a = new Client(url); await a.until('ready'); expect(await refused(url)).toBe(401); expect(await refused(`ws://127.0.0.1:${srv.port}/ws`)).toBe(401); expect(await refused(`ws://127.0.0.1:${srv.port}/altro?ticket=x`)).toBe(404); a.ws.close();
+  });
+});
+
+describe('continuità', () => {
+  it('volo e rotta in corso: il riavvio del server non cambia l’evoluzione della partita', async () => {
+    const e = GameEngine.create(world, { nationId: 'AAA', difficulty: 'normal', seed: 9 });
+    e.state.relations[relationKey('AAA', 'BBB')] = { war: true, treaties: [], opinion: -80, sinceTick: 0 };
+    const wing = spawnUnit(e.ctx, 'AAA', 'AAA-02', 'multirole', 1, 3)!;
+    expect(e.dispatch('AAA', { type: 'attack', armyIds: [wing.id], target: { provinceId: 'BBB-02' } })).toEqual({ ok: true });
+    const men = spawnUnit(e.ctx, 'AAA', 'AAA-01', 'mbt', 1, 2)!, stops = ['AAA-02', 'AAA-03', 'AAA-01'].map((id) => ({ pos: world.provinces.find((p) => p.id === id)!.center }));
+    expect(e.dispatch('AAA', { type: 'setRoute', armyIds: [men.id], points: stops, loop: true, name: 'Ronda' })).toEqual({ ok: true });
+    expect(e.dispatch('AAA', { type: 'saveRoute', name: 'Ronda', points: stops, loop: true })).toEqual({ ok: true });
+    e.step(30); expect(e.state.armies[wing.id]!.airborne).toBe(true); expect(e.state.armies[men.id]!.movement).not.toBeNull();
+    const dir = mkdtempSync(join(tmpdir(), 'gd-volo-')), open = () => new SqliteStore(join(dir, 'gd.sqlite'));
+    let srv = await boot(open());
+    try {
+      const api = await new Api(srv.port).login(), me = playerOf(api.token), store = open(); await store.init();
+      const info = { schema: SCHEMA, id: 'volo', name: 'Volo', owner: me, day: 1, tick: e.state.tick, createdAt: 1, updatedAt: 1, players: [{ player: me, nationId: 'AAA' }] };
+      await store.createSession(info, await pack(e.save({ id: 'volo', name: 'Volo', auto: false, savedAt: 1 })));
+      for (let round = 0; round < 2; round++) { // due riavvii, entrambi con il reparto in missione
+        const c = await join1(api, 'volo'), first = await c.until('view', (m) => m.view.full), from = first.view.tick;
+        expect(world.cities.filter((x) => x.provinceId.startsWith('AAA')).every((x) => first.view.cities!.some((y) => y.id === x.id))).toBe(true); expect(first.view.savedRoutes).toHaveLength(1); expect(first.view.armies.find((a) => a.id === men.id)!.route).toMatchObject({ name: 'Ronda', loop: true, status: 'active' });
+        expect(first.view.armies.find((a) => a.id === wing.id)!.air).not.toBeNull();
+        c.send({ t: 'speed', speed: 0.5 }); expect((await c.until('view', (m) => m.speed === 0.5)).view.tick).toBeGreaterThanOrEqual(from);
+        c.send({ t: 'speed', speed: 8 }); await c.until('view', (m) => m.view.tick >= from + 12);
+        await srv.close(); srv = await boot(open()); api.base = new Api(srv.port).base;
+      }
+      const after = (await unpack((await store.readSession('volo'))!)).state; await store.close();
+      e.step(after.tick - e.state.tick);
+      expect(JSON.stringify(after)).toBe(JSON.stringify(e.state));
+      const again = GameEngine.load(world, { state: after }); again.step(500); e.step(500);
+      expect(JSON.stringify(again.state)).toBe(JSON.stringify(e.state));
+    } finally { await srv.close(); rmSync(dir, { recursive: true, force: true }); }
+  });
+  it('archivio della versione precedente: partite elencate come non compatibili, mai aperte', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gd-v1-')), file = join(dir, 'gd.sqlite'), db = new DatabaseSync(file);
+    const api = new Api(0); api.token = newToken(); const me = playerOf(api.token);
+    db.exec('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)'); db.exec(readFileSync(new URL('../migrations/sqlite/001_init.sql', import.meta.url), 'utf8')); db.prepare('INSERT INTO schema_migrations VALUES (?, 0)').run('001_init.sql');
+    const old = gzipSync(JSON.stringify({ schema: 1, meta: {}, state: { schema: 1, tick: 5 } }));
+    db.prepare('INSERT INTO saves VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(me, 'vecchio', 'Vecchia', 'AAA', 1, 5, 1, 0, old);
+    db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('v1', 'Vecchia', me, 1, 5, 1, 1, old); db.prepare('INSERT INTO session_players VALUES (?, ?, ?)').run('v1', me, 'AAA'); db.close();
+    const srv = await boot(new SqliteStore(file)); api.base = `http://127.0.0.1:${srv.port}`;
+    try {
+      expect((await api.call('GET', '/api/saves')).data).toMatchObject([{ id: 'vecchio', schema: 1 }]);
+      expect((await api.call('GET', '/api/sessions')).data).toMatchObject([{ id: 'v1', compatible: false }]);
+      const c = await join1(api, 'v1'); expect((await c.until('error')).message).toMatch(/versione precedente/);
+      const s = makeSave('x'); expect((await api.call('PUT', '/api/saves/x', { ...s, schema: 1, state: { ...s.state, schema: 1 } })).data.error).toMatch(/versione precedente/);
+      expect((await api.call('DELETE', '/api/sessions/v1')).status).toBe(204); expect((await api.call('DELETE', '/api/saves/vecchio')).status).toBe(204);
+    } finally { await srv.close(); rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('forma dei comandi', () => {
+  const P = { pos: [12.5, 41.9] }, A = ['a1'];
+  const good: Command[] = [
+    { type: 'move', armyIds: A, target: { pos: [180, -90] }, append: true }, { type: 'move', armyIds: A, target: { cityId: 'AAA-01-c1' } }, { type: 'attack', armyIds: A, target: { armyId: 'a2' } },
+    { type: 'patrol', armyIds: A, pos: [1, 2], radiusKm: 80 }, { type: 'defend', armyIds: A }, { type: 'retreat', armyIds: A },
+    { type: 'setRoute', armyIds: A, points: [{ pos: [1, 2], cityId: 'AAA-01-c1', label: 'Roma' }, { pos: [3, 4] }], loop: true, name: 'Ronda', paused: false },
+    { type: 'editRoute', armyId: 'a1', points: [{ pos: [1, 2] }], next: 0 }, { type: 'routeControl', armyIds: A, action: 'skip' }, { type: 'saveRoute', name: 'R', points: [{ pos: [1, 2] }], loop: false }, { type: 'deleteRoute', routeId: 'r1' },
+    { type: 'split', armyId: 'a1', take: [{ stackId: 'u1', count: 2 }] }, { type: 'build', site: { cityId: 'AAA-01-c1' }, building: 'army_base' }, { type: 'build', site: { provinceId: 'AAA-01' }, building: 'bunker' },
+    { type: 'produce', cityId: 'AAA-01-c1', unit: 'infantry' }, { type: 'research', techId: 'eco:agriculture:1' }, { type: 'marketBuy', resource: 'oil', amount: 100 }, { type: 'leaveCoalition' },
+    { type: 'propose', to: 'BBB', kind: 'trade', trade: { give: { money: 5 }, get: { oil: 3 }, days: 5 } }, { type: 'propose', to: 'BBB', kind: 'treaty', treaty: 'nonAggression', message: 'Pace' },
+  ];
+  it('accetta ogni forma prevista dal contratto, anche dopo il passaggio in JSON', () => { for (const c of good) expect([c.type, commandError(JSON.parse(JSON.stringify(c)))]).toEqual([c.type, null]); });
+  it('rifiuta coordinate, elenchi, testi e chiavi fuori contratto', () => {
+    const many = (n: number) => Array.from({ length: n }, () => P), bad: unknown[] = [
+      null, [], 'move', {}, { type: 'constructor' }, { type: '__proto__' }, { type: 'boh' }, { type: 'move' }, { type: 'move', armyIds: 'a1', target: P }, { type: 'move', armyIds: [], target: P }, { type: 'move', armyIds: [1], target: P },
+      { type: 'move', armyIds: Array(LIMITS.armies + 1).fill('a1'), target: P }, { type: 'move', armyIds: ['constructor'], target: P }, { type: 'move', armyIds: A, target: { pos: [181, 0] } }, { type: 'move', armyIds: A, target: { pos: [0, 91] } }, { type: 'move', armyIds: A, target: { pos: [null, 1] } },
+      { type: 'move', armyIds: A, target: { pos: ['1', 1] } }, { type: 'move', armyIds: A, target: { pos: [1, 2, 3] } }, { type: 'move', armyIds: A, target: { ...P, cityId: 'x' } }, { type: 'move', armyIds: A, target: P, extra: 1 }, { type: 'patrol', armyIds: A, ...P, radiusKm: -1 },
+      { type: 'setRoute', armyIds: A, points: [] }, { type: 'setRoute', armyIds: A, points: many(LIMITS.points + 1) }, { type: 'setRoute', armyIds: A, points: [{ ...P, label: 'x'.repeat(200) }] }, { type: 'setRoute', armyIds: A, points: many(2), name: 'x'.repeat(200) }, { type: 'setRoute', armyIds: A, points: many(2), loop: 'sì' },
+      { type: 'editRoute', armyId: 'a1', points: many(2), next: 0.5 }, { type: 'editRoute', armyId: 'a1', points: many(2), next: -1 }, { type: 'routeControl', armyIds: A, action: 'vola' }, { type: 'build', site: { provinceId: 'A', cityId: 'B' }, building: 'bunker' }, { type: 'build', site: {}, building: 'bunker' }, { type: 'build', site: { provinceId: 'A' }, building: 'toString' },
+      { type: 'split', armyId: 'a1', take: [{ stackId: 'u1', count: 1.5 }] }, { type: 'marketBuy', resource: 'money', amount: 1 }, { type: 'marketBuy', resource: 'oil', amount: null }, { type: 'propose', to: 'BBB', kind: 'trade', trade: { give: { oro: 1 }, get: {}, days: 1 } }, { type: 'declareWar', target: 'toString' }, { type: 'sendMessage', to: 'BBB', text: 'x'.repeat(LIMITS.text + 1) },
+    ];
+    for (const c of bad) expect([JSON.stringify(c)?.slice(0, 90), typeof commandError(c)]).toEqual([JSON.stringify(c)?.slice(0, 90), 'string']);
+    expect(queryError({ type: 'previewRoute', armyIds: A, points: many(3), loop: true })).toBeNull(); expect(queryError({ type: 'previewMove', armyIds: A, target: { pos: [NaN, 0] } })).toMatch(/target/); expect(queryError({ type: 'hasOwnProperty' })).toMatch(/sconosciuto/);
+  });
+  it('sul WebSocket un comando malformato riceve la sua risposta e la partita prosegue', async () => {
+    const srv = await boot(new SqliteStore(':memory:')), api = await new Api(srv.port).login();
+    try {
+      const s = (await api.call('POST', '/api/sessions', { options: { nationId: 'AAA', difficulty: 'normal', seed: 5 } })).data, c = await join1(api, s.id); await c.until('view');
+      c.send({ t: 'command', id: 1, command: { type: 'move', armyIds: ['a1'], target: { pos: [1e9, 0] } } });
+      expect((await c.until('commandResult', (m) => m.id === 1)).result).toMatchObject({ ok: false, error: expect.stringMatching(/target/) });
+      c.send({ t: 'speed', speed: 0.5 }); await c.until('view', (m) => m.speed === 0.5 && m.view.tick >= 1); c.ws.close();
+    } finally { await srv.close(); }
   });
 });
 

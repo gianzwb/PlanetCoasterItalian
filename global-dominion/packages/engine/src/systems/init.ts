@@ -47,6 +47,12 @@ function initBuildings(ctx: Ctx, n: string, tier: number): void {
     if (p.portNode !== undefined && naval < [0, 8, 4, 2, 1, 1][tier]!) { set(p.id, 'naval_base', naval === 0 ? clamp(5 - tier, 1, 4) : strong && naval < 3 ? 2 : 1); naval++; }
     if (main && tier <= 3) { set(p.id, 'hospital', 1); set(p.id, 'research_lab', tier === 1 ? 2 : 1); }
     if (tier === 1 && i > 0 && i < 4) set(p.id, 'research_lab', 1);
+    // città secondarie: distretti militari in quelle grandi, basi militari nelle metropoli
+    for (const id of p.cityIds.slice(1)) {
+      const c = ctx.world.city(id), b = s.cities[id]!.buildings;
+      if (c.tier >= 2) b.recruiting_office = 1;
+      if (c.tier === 3 && tier <= 3) b.army_base = 1;
+    }
   });
   // chi ha portaerei di partenza deve avere un cantiere in grado di mantenerle
   if (PROGRAMS.carrier!.includes(n)) {

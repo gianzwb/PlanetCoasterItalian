@@ -4,7 +4,7 @@ import { TICKS_PER_HOUR, UNITS, haversineKm, type ArmyView, type FuelInfo, type 
 import { useGame } from '../../game/store.ts';
 import { duration, num, pct } from '../lib/format.ts';
 import { useLive, useMyArmies } from '../lib/hooks.ts';
-import { PHASE, flightSpec, minutes, oil, phaseLeft } from '../lib/orders.ts';
+import { PHASE, flightSpec, minutes, phaseLeft } from '../lib/orders.ts';
 import { hasAirfield } from '../lib/rules.ts';
 import { ask } from '../lib/ui.ts';
 import { CategorySymbol, Icon } from '../components/Icon.tsx';
@@ -43,9 +43,9 @@ export function Flight({ a }: { a: ArmyView }) {
       {active && !back && <Btn data-testid="air-abort" icon="returnBase" className="mt-2 w-full" onClick={() => void cmd({ type: 'returnToBase', armyIds: [a.id] })}>Annulla missione</Btn>}
     </div>}
     <div className="mt-2 grid grid-cols-2 border-l border-t border-line/60 min-[360px]:grid-cols-3">
-      {cell('Crociera', `${num(f.cruise)} km/h`, true)}{cell('Massima', `${num(f.max)} km/h`)}{cell('Raggio operativo', `${num(a.autonomy || f.radius)} km`)}{cell('Consumo all’ora', num(f.oilPerHour))}{cell('Rifornimento', minutes(f.refuelMinutes))}{cell('Preparazione', minutes(f.prepMinutes))}
+      {cell('Crociera', `${num(f.cruise)} km/h`, true)}{cell('Massima', `${num(f.max)} km/h`)}{cell('Raggio operativo', `${num(a.autonomy || f.radius)} km`)}{cell('Petrolio all’ora', num(f.oilPerHour))}{cell('Rifornimento', minutes(f.refuelMinutes))}{cell('Preparazione', minutes(f.prepMinutes))}
     </div>
-    <p className="mt-1 text-[0.84rem] leading-snug text-dim">Vola alla velocità di crociera; la massima serve solo per brevi tratti. In volo consuma {oil(f.oilPerHour)}.</p>
+    <p className="mt-1 text-[0.84rem] leading-snug text-dim">Vola alla velocità di crociera; la massima serve solo per brevi tratti.</p>
   </section>;
 }
 /** Velivoli di stanza in un aeroporto, con carburante, fase e trasferimento. */

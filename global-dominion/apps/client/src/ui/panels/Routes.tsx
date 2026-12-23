@@ -109,8 +109,9 @@ function PointRow({ p, i, n, next, on, leg, style, lifted, grip }: { p: RoutePoi
 }
 function SaveForm({ d, done }: { d: RouteDraft; done(): void }) {
   const routes = useGame((s) => s.savedRoutes), [name, setName] = useState(d.name || `Rotta ${routes.length + 1}`), same = routes.find((r) => r.name.toLowerCase() === name.trim().toLowerCase());
-  return <form className="py-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void saveDraft(name.trim(), same?.id).then((ok) => { if (ok) done(); }); }}>
-    <label className="block"><span className="mb-1 block text-dim">Nome della rotta</span><input autoFocus className="field" data-testid="route-name" maxLength={40} value={name} onChange={(e) => { setName(e.target.value); setDraftName(e.target.value); }} /></label>
+
+  return <form className="pb-3 pt-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void saveDraft(name.trim(), same?.id).then((ok) => { if (ok) done(); }); }}>
+    <label className="block"><span className="mb-1 block text-dim">Nome della rotta</span><input autoFocus className="field" data-testid="route-name" onFocus={(e) => { const el = e.target; setTimeout(() => { const b = el.closest('.scroll'); if (b) b.scrollTop = 0; }, 0); }} maxLength={40} value={name} onChange={(e) => { setName(e.target.value); setDraftName(e.target.value); }} /></label>
     {same && <p className="mt-1.5 text-amber2">Esiste già: verrà aggiornata.</p>}
     <div className="mt-2 flex gap-2"><Btn className="flex-1" onClick={done}>Indietro</Btn><button type="submit" data-testid="route-save-ok" className="btn btn-primary flex-1" disabled={!name.trim()}>{same ? 'Aggiorna' : 'Salva rotta'}</button></div></form>;
 }

@@ -1,8 +1,8 @@
 // Testi e calcoli su ordini, rotte e volo: usati da scheda armata, suggerimenti, editor di rotte.
-import { TICKS_PER_HOUR, UNITS, haversineKm, unitStats, type AirPhase, type AirSpec, type ArmyView, type LngLat, type ProvinceId, type RoutePoint } from '@gd/shared';
+import { TICKS_PER_HOUR, haversineKm, unitStats, type AirPhase, type AirSpec, type ArmyView, type LngLat, type ProvinceId, type RoutePoint } from '@gd/shared';
 import { mapApi } from '../../map/mapApi.ts';
 import type { GameStore } from '../../game/store.ts';
-import { dec1, duration, num, plural } from './format.ts';
+import { duration, num, plural } from './format.ts';
 
 type Names = Pick<GameStore, 'armies' | 'provinceById' | 'cityById' | 'nationById' | 'provinces'>;
 const deg = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -13,10 +13,10 @@ const provinceAt = (p: LngLat): ProvinceId | null => (mapApi as { provinceAt?(p:
 export function pointName(s: Names, p: RoutePoint): { name: string; at?: string } {
   const label = (p.cityId && s.cityById[p.cityId]?.name) ?? p.label;
   if (p.cityId && label) return { name: label };
-  const id = provinceAt(p.pos);
-  return { name: label ?? (id ? s.provinceById[id]?.name : undefined) ?? 'Punto sulla mappa', at: coords(p.pos) };
+  const id = provinceAt(p.pos), name = label ?? (id ? s.provinceById[id]?.name : undefined);
+  return name ? { name, at: coords(p.pos) } : { name: coords(p.pos) };
 }
-export const pointLabel = (s: Names, p: RoutePoint): string => { const n = pointName(s, p); return n.name === 'Punto sulla mappa' ? n.at! : n.name; };
+export const pointLabel = (s: Names, p: RoutePoint): string => pointName(s, p).name;
 
 export const PHASE: Record<AirPhase, string> = { ready: 'Pronto', refuelling: 'Rifornimento', preparing: 'Preparazione', takeoff: 'Decollo', cruise: 'In crociera', station: 'In zona', approach: 'Avvicinamento', landing: 'Atterraggio' };
 export const onGround = (p: AirPhase): boolean => p === 'ready' || p === 'refuelling' || p === 'preparing';
@@ -48,7 +48,9 @@ const TO_ARMY = (s: Names, id: string): string => { const a = s.armies[id]; retu
 /** Descrizione dell'ordine in corso, una frase. */
 export function orderText(s: Names, a: ArmyView, now: number): string {
   const o = a.order, r = a.route, end = a.motion?.points.at(-1);
-  if (r && r.status === 'active' && r.points[r.next]) return `Segue la rotta verso ${pointLabel(s, r.points[r.next]!)}`;
+  if (r?.status === 'blocked') return 'Rotta bloccata';
+  if (r?.status === 'paused' && !a.motion) return 'Rotta in pausa';
+  if (r?.status === 'active' && r.points[r.next]) return `Segue la rotta verso ${pointLabel(s, r.points[r.next]!)}`;
   switch (o.kind) {
     case 'move': return end ? `Va verso ${placeOf(s, end, provinceAt(end)) ?? coords(end)}` : 'In movimento';
     case 'attackArmy': return `Attacca ${TO_ARMY(s, o.targetId)}`;
@@ -63,5 +65,3 @@ export function orderText(s: Names, a: ArmyView, now: number): string {
   }
 }
 export const routeText = (r: NonNullable<ArmyView['route']>): string => `Tappa ${Math.min(r.next + 1, r.points.length)} di ${r.points.length}`;
-export const oil = (x: number): string => `${dec1(x)} petrolio all’ora`;
-export const isAirUnit = (a: ArmyView): boolean => a.units.some((u) => UNITS[u.type].domain === 'air');

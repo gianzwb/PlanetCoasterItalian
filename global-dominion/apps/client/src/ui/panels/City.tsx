@@ -34,10 +34,11 @@ export function CityPanel() {
   );
 }
 function Overview({ city, view, st, p, mine, goBuild, goUnits }: Ctx & { mine: boolean; goBuild(): void; goUnits(): void }) {
-  // guarnigione: le armate della provincia a ridosso della città
-  const armies = useGame((s) => s.armies), here = useMemo(() => Object.values(armies).filter((a) => a.provinceId === p.id && haversineKm(a.pos, city.pos) < 12 + Math.sqrt(city.areaKm2 / Math.PI)), [armies, p.id, city]), att = useAttitude(p.owner);
+  const airfield = mine && !!view && (!!view.buildings.air_base || (city.isMain && st.hasAirport));
+  // guarnigione: le armate a ridosso della città; i velivoli di stanza sono già nell'elenco dell'aeroporto
+  const armies = useGame((s) => s.armies), here = useMemo(() => Object.values(armies).filter((a) => a.provinceId === p.id && !(airfield && a.base?.provinceId === p.id) && haversineKm(a.pos, city.pos) < 12 + Math.sqrt(city.areaKm2 / Math.PI)), [armies, p.id, city, airfield]), att = useAttitude(p.owner);
   const port = hasPort(st, city), base = view?.buildings.air_base ?? 0, naval = view?.buildings.naval_base ?? 0, known = p.visible;
-  const infra = [port && (naval ? `Porto con base navale ${LEVEL[naval]}` : 'Porto'), base > 0 && `Base aerea ${LEVEL[base]}`, city.isMain && st.hasAirport && 'Aeroporto civile'].filter((x): x is string => !!x);
+  const infra = [port && (naval ? `Porto con base navale\u00a0${LEVEL[naval]}` : 'Porto'), base > 0 && `Base\u00a0aerea\u00a0${LEVEL[base]}`, city.isMain && st.hasAirport && 'Aeroporto\u00a0civile'].filter((x): x is string => !!x);
   return <>
     <SeenNote p={p} />
     {!mine && <Row label="Controllo"><span className="flex items-center gap-2 font-sans font-medium"><NationTag id={p.owner} /><AttitudeTag a={att} /></span></Row>}
@@ -53,7 +54,7 @@ function Overview({ city, view, st, p, mine, goBuild, goUnits }: Ctx & { mine: b
     <H right={mine && <More onClick={goBuild}>Costruisci</More>}>Edifici urbani</H>
     <BuildingList buildings={known ? view?.buildings : undefined} empty="Nessun edificio urbano." />
     {!!view?.damage && view.damage > 0.01 && <Row label="Danni agli edifici" className="mt-2"><span className="flex items-center gap-2 text-hostile2"><Bar value={view.damage} tone="hostile" className="w-20" label="Danni" />{pct(view.damage * 100)}</span></Row>}
-    {mine && view && (view.buildings.air_base || (city.isMain && st.hasAirport)) ? <Airfield st={st} /> : null}
+    {airfield && <Airfield st={st} />}
     <H>{mine ? 'Armate in città' : 'Forze avvistate in città'}</H>
     {here.length ? <ul className="-mx-3">{here.map((a) => <ArmyRow key={a.id} a={a} />)}</ul> : <p className="text-dim">{mine ? 'Nessuna guarnigione.' : p.visible ? 'Nessuna unità in vista.' : 'Città fuori dal raggio di osservazione.'}</p>}
     {!mine && <div className="mt-4"><Btn icon="diplomacy" className="w-full" onClick={() => useGame.getState().openPanel('nation', p.owner)}>Apri diplomazia</Btn></div>}

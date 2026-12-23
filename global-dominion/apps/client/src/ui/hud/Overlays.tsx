@@ -37,7 +37,7 @@ export function OrderBanner() {
 function GroupHere() {
   const a = useGame((s) => (s.selectedArmyIds.length === 1 ? s.armies[s.selectedArmyIds[0]!] : undefined)), near = useNearby(a);
   if (!a) return null;
-  return near.length ? <button type="button" data-testid="group-here" onClick={() => { useGame.getState().setMapMode('select'); groupArmies([a.id, ...near.map((x) => x.id)]); }} className="cond min-h-8 font-semibold text-amber2 hover:underline pointer-coarse:min-h-11">Unisci {near.length === 1 ? 'l’armata' : `le ${near.length} armate`} qui presenti</button>
+  return near.length ? <button type="button" data-testid="group-here" onClick={() => { useGame.getState().setMapMode('select'); groupArmies([a.id, ...near.map((x) => x.id)]); }} className="cond min-h-8 font-semibold text-amber2 hover:underline pointer-coarse:min-h-11">{near.length === 1 ? 'Unisci l’armata qui presente' : `Unisci le ${near.length} armate qui presenti`}</button>
     : <div className="leading-tight text-dim">Se è lontana, la raggiunge e poi si unisce.</div>;
 }
 /** L'ordine in sospeso chiede una decisione: entra in guerra, oppure parte con un avviso (es. poco carburante). */

@@ -8,6 +8,7 @@ import { hasPort, produceBlock, produceHours, unitLevelOf } from '../lib/rules.t
 import { CategorySymbol, Icon } from '../components/Icon.tsx';
 import { Bar, Btn, Cost, Flag, H, IconBtn, NationTag, Row, Tabs, UnitImg, cx } from '../components/kit.tsx';
 import { Panel } from '../components/Panel.tsx';
+import { Airfield } from './Air.tsx';
 import { ArmyRow, AttitudeTag } from './shared.tsx';
 import { Build, BuildingList, JobLine, Jobs, KindBadge, KindTag, More, SeenNote } from './site.tsx';
 
@@ -52,6 +53,7 @@ function Overview({ city, view, st, p, mine, goBuild, goUnits }: Ctx & { mine: b
     <H right={mine && <More onClick={goBuild}>Costruisci</More>}>Edifici urbani</H>
     <BuildingList buildings={known ? view?.buildings : undefined} empty="Nessun edificio urbano." />
     {!!view?.damage && view.damage > 0.01 && <Row label="Danni agli edifici" className="mt-2"><span className="flex items-center gap-2 text-hostile2"><Bar value={view.damage} tone="hostile" className="w-20" label="Danni" />{pct(view.damage * 100)}</span></Row>}
+    {mine && view && (view.buildings.air_base || (city.isMain && st.hasAirport)) ? <Airfield st={st} /> : null}
     <H>{mine ? 'Armate in città' : 'Forze avvistate in città'}</H>
     {here.length ? <ul className="-mx-3">{here.map((a) => <ArmyRow key={a.id} a={a} />)}</ul> : <p className="text-dim">{mine ? 'Nessuna guarnigione.' : p.visible ? 'Nessuna unità in vista.' : 'Città fuori dal raggio di osservazione.'}</p>}
     {!mine && <div className="mt-4"><Btn icon="diplomacy" className="w-full" onClick={() => useGame.getState().openPanel('nation', p.owner)}>Apri diplomazia</Btn></div>}

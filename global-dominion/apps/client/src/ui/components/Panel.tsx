@@ -12,6 +12,8 @@ export interface PanelProps {
   accent?: string;
   /** Altezza iniziale del foglio su telefono: metà schermo, tutto, o quanto basta al contenuto essenziale. */
   sheet?: 'half' | 'full' | 'peek';
+  /** Altezza del foglio compatto, se diversa da quella predefinita. */
+  peek?: string;
   tabs?: ReactNode; footer?: ReactNode;
   /** Dettaglio della voce scelta: a lato nei telefoni in orizzontale, altrimenti in fondo. */
   detail?: ReactNode; children: ReactNode; label: string; bodyClass?: string;
@@ -33,7 +35,7 @@ export function Panel(p: PanelProps) {
   const isSheet = layout === 'sheet', full = isSheet && snap === 'full';
   useEffect(() => { useUi.setState({ sheetFull: full }); return () => useUi.setState({ sheetFull: false }); }, [full]);
   // il foglio occupa lo spazio tra barra superiore e inferiore: la mappa resta visibile sopra
-  const h = { peek: '15.5rem', half: '54%', full: '100%' }[snap];
+  const h = { peek: p.peek ?? '15.5rem', half: '54%', full: '100%' }[snap];
   const style: React.CSSProperties = isSheet ? { height: `calc(${h} - ${drag}px)`, maxHeight: '100%' } : layout === 'side' ? { width: (p.width ?? 0) >= 700 ? '100%' : 'min(24rem, 54vw)' } : { width: `${(p.width ?? 392) / 16}rem`, maxWidth: 'calc(100vw - 1.5rem)' };
   return (
     <section ref={box} aria-label={p.label} data-testid="panel" data-panel={p.label} data-cover={isSheet ? 'bottom' : p.side ?? 'left'}

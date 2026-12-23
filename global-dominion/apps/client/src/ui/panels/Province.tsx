@@ -4,9 +4,11 @@ import { useGame } from '../../game/store.ts';
 import { focusOn } from '../lib/camera.ts';
 import { CITY_TIER, RESOURCE, TERRAIN, compact, num, pct, plural, signed, ticksLeft } from '../lib/format.ts';
 import { isIdle, useAttitude, useLive } from '../lib/hooks.ts';
+import { hasAirfield } from '../lib/rules.ts';
 import { Icon } from '../components/Icon.tsx';
 import { Bar, Btn, Flag, H, IconBtn, NationTag, ResIcon, Row, Tabs, cx } from '../components/kit.tsx';
 import { Panel } from '../components/Panel.tsx';
+import { Airfield } from './Air.tsx';
 import { ArmyRow, AttitudeTag } from './shared.tsx';
 import { Build, BuildingList, Jobs, KindBadge, KindTag, More, SeenNote } from './site.tsx';
 
@@ -32,7 +34,7 @@ export function ProvincePanel() {
   );
 }
 function Overview({ st, p, mine, goBuild }: { st: ProvinceStatic; p: ProvinceView; mine: boolean; goBuild(): void }) {
-  const armies = useGame((s) => s.armies), here = useMemo(() => Object.values(armies).filter((a) => a.provinceId === p.id), [armies, p.id]), att = useAttitude(p.owner), historic = st.nationId !== p.owner;
+  const armies = useGame((s) => s.armies), here = useMemo(() => Object.values(armies).filter((a) => a.provinceId === p.id), [armies, p.id]), att = useAttitude(p.owner), historic = st.nationId !== p.owner, air = useGame((s) => hasAirfield(st, s.cities));
   return <>
     <SeenNote p={p} />
     {!mine && <Row label="Controllo"><span className="flex items-center gap-2 font-sans font-medium"><NationTag id={p.owner} /><AttitudeTag a={att} /></span></Row>}
@@ -53,6 +55,7 @@ function Overview({ st, p, mine, goBuild }: { st: ProvinceStatic; p: ProvinceVie
     <H right={mine && <More onClick={goBuild}>Costruisci</More>}>Edifici nel territorio</H>
     <BuildingList buildings={p.visible ? p.buildings : undefined} empty="Nessuna industria, infrastruttura o fortificazione." />
     {!!p.buildingDamage && p.buildingDamage > 0.01 && <Row label="Danni alle strutture" className="mt-2"><span className="flex items-center gap-2 text-hostile2"><Bar value={p.buildingDamage} tone="hostile" className="w-20" label="Danni" />{pct(p.buildingDamage * 100)}</span></Row>}
+    {mine && air ? <Airfield st={st} /> : null}
     <H>{mine ? 'Forze presenti' : 'Forze avvistate'}</H>
     {here.length ? <ul className="-mx-3">{here.map((a) => <ArmyRow key={a.id} a={a} />)}</ul> : <p className="text-dim">{mine ? 'Nessuna guarnigione.' : p.visible ? 'Nessuna unità in vista.' : 'Provincia fuori dal raggio di osservazione.'}</p>}
     {st.adjacent.length > 0 && <Neighbours st={st} />}

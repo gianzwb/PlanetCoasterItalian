@@ -4,7 +4,7 @@ import type { Continent, Difficulty, NationId, NationStatic, NationTier, SaveMet
 import { listSaves } from '../../game/saves.ts';
 import { useGame } from '../../game/store.ts';
 import * as map from '../../map/mapApi.ts';
-import { CONTINENT, DIFFICULTY, TIER, compact, fold, gdp, num, plural } from '../lib/format.ts';
+import { CONTINENT, DIFFICULTY, TIER, compact, fold, gdp, num, plural, usable } from '../lib/format.ts';
 import { useLayout } from '../lib/hooks.ts';
 import { useUi } from '../lib/ui.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
@@ -49,8 +49,8 @@ export function MenuRoot() {
   </>;
 }
 function Title({ onBusy }: { onBusy(b: boolean): void }) {
-  const setMenu = useUi((s) => s.setMenu), [last, setLast] = useState<SaveMeta | null>(null), by = useGame((s) => s.nationById), layout = useLayout();
-  useEffect(() => { let on = true; listSaves().then((l) => { if (on) setLast(l[0] ?? null); }, () => {}); return () => { on = false; }; }, []);
+  const setMenu = useUi((s) => s.setMenu), [saves, setSaves] = useState<SaveMeta[]>([]), last = saves.find(usable), by = useGame((s) => s.nationById), layout = useLayout();
+  useEffect(() => { let on = true; listSaves().then((l) => { if (on) setSaves(l); }, () => {}); return () => { on = false; }; }, []);
   const n = last && by[last.nationId];
   const Item = ({ id, icon, label, sub, onClick, main }: { id: string; icon: IconName; label: string; sub?: string; onClick(): void; main?: boolean }) => <button type="button" data-testid={`menu-${id}`} onClick={onClick} className={cx('group flex min-h-13 w-full items-center gap-3.5 border-b border-line/70 px-4 text-left last:border-0', main ? 'bg-amber text-[#1b1303] hover:bg-amber2' : 'hover:bg-white/5')}><Icon name={icon} size={22} className={main ? '' : 'text-amber2'} /><span className="min-w-0 flex-1"><span className="cond block text-[1.32rem] font-semibold leading-tight">{label}</span>{sub && <span className={cx('block truncate text-[0.84rem] leading-tight', main ? 'opacity-80' : 'text-dim')}>{sub}</span>}</span></button>;
   return (
@@ -65,7 +65,7 @@ function Title({ onBusy }: { onBusy(b: boolean): void }) {
   function Items() {
     return <nav className="plate pointer-events-auto" aria-label="Menu iniziale">
       {last && <Item id="continue" main icon="play" label="Continua" sub={`${n?.name ?? 'Partita'}, giorno ${last.day}`} onClick={() => { onBusy(true); void openSave(last.id).then(() => setTimeout(() => { if (useGame.getState().toasts.length && useGame.getState().phase !== 'playing') onBusy(false); }, 200)); }} />}
-      <Item id="new" main={!last} icon="war" label="Nuova partita" onClick={() => setMenu('nations')} />{last && <Item id="load" icon="saves" label="Carica" onClick={() => setMenu('saves')} />}<Item id="settings" icon="settings" label="Impostazioni" onClick={() => setMenu('settings')} /><Item id="help" icon="help" label="Guida" onClick={() => setMenu('help')} />
+      <Item id="new" main={!last} icon="war" label="Nuova partita" onClick={() => setMenu('nations')} />{saves.length > 0 && <Item id="load" icon="saves" label="Carica" onClick={() => setMenu('saves')} />}<Item id="settings" icon="settings" label="Impostazioni" onClick={() => setMenu('settings')} /><Item id="help" icon="help" label="Guida" onClick={() => setMenu('help')} />
     </nav>;
   }
 }

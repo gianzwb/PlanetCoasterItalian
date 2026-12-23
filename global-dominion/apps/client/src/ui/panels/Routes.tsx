@@ -143,7 +143,7 @@ function SavedRow({ r, ids }: { r: SavedRoute; ids: string[] }) {
         {name !== null ? <form className="min-w-0 flex-1" onSubmit={(e) => { e.preventDefault(); rename(); }}><input autoFocus className="field" maxLength={40} aria-label="Nuovo nome" value={name} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setName(null); } }} /></form>
           : <button type="button" onClick={() => fit(r.points.map((p) => p.pos))} title="Mostra sulla mappa" className="min-h-9 min-w-0 flex-1 text-left hover:text-amber2 pointer-coarse:min-h-11"><span className="block truncate font-medium">{r.name}</span></button>}
         <IconBtn icon="rename" size={16} label={`Rinomina ${r.name}`} onClick={() => setName(r.name)} /><IconBtn icon="trash" size={16} label={`Elimina ${r.name}`} onClick={() => void drop()} /></div>
-      <div className="flex items-end gap-3 pb-1 pl-6.5 pr-2"><span className="min-w-0 flex-1 text-[0.84rem] leading-snug text-dim">{plural(r.points.length, 'tappa', 'tappe')}{r.loop && ', a ciclo'}: {path}</span>{ids.length > 0 && <Btn variant="primary" data-testid={`route-apply-${r.id}`} onClick={() => openRouteEditor(ids, r)}>Usa</Btn>}</div>
+      <div className="flex items-start gap-3 pb-1 pl-6.5 pr-2"><span className="min-w-0 flex-1 text-[0.84rem] leading-snug text-dim">{plural(r.points.length, 'tappa', 'tappe')}{r.loop && ', a ciclo'}: {path}</span>{ids.length > 0 && <Btn variant="primary" data-testid={`route-apply-${r.id}`} onClick={() => openRouteEditor(ids, r)}>Usa</Btn>}</div>
     </li>
   );
 }

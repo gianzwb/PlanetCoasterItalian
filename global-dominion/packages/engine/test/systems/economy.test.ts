@@ -24,12 +24,12 @@ describe('avvio della partita', () => {
   it('assegna edifici coerenti con città, porto e aeroporto', () => {
     for (const p of e.world.data.provinces) {
       const b = { ...e.state.provinces[p.id]!.buildings, ...(p.cityIds[0] ? e.state.cities[p.cityIds[0]]!.buildings : {}) };
-      if (p.isCity) expect(b.army_base).toBeGreaterThan(0); else expect(Object.keys(b)).toHaveLength(0);
+      if (p.isCity) expect(b.army_base).toBeGreaterThan(0); else expect(Object.keys(b).every((k) => BUILDINGS[k as 'industry'].site === 'province')).toBe(true);
       if (b.naval_base) expect(p.portNode).toBeDefined();
       if (b.air_base) expect(p.hasAirport).toBe(true);
       for (const k in b) expect(b[k as 'industry']).toBeLessThanOrEqual(BUILDINGS[k as 'industry'].maxLevel);
     }
-    expect(e.state.provinces['AAA-01']!.buildings.air_base).toBeGreaterThan(0);
+    expect(e.state.cities['AAA-01-c1']!.buildings.air_base).toBeGreaterThan(0);
   });
   it('dà a ogni nazione risorse entro la capienza, tecnologie con prerequisiti e prezzi positivi', () => {
     for (const n of Object.values(e.state.nations)) {

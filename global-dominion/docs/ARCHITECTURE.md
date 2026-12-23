@@ -30,6 +30,8 @@ tools/world ──► apps/client/public/world/{world.json, geo/*, tiles/*}
 
 I tipi condivisi si possono **estendere** solo tramite il leader (messaggio), che li pubblica sul ramo d'integrazione.
 
+Eccezione per il ciclo descritto in `docs/EVOLUZIONE.md`: `packages/engine/src/military/{air,fuel}.ts` e `planAir` (che esce da `orders.ts`) sono di **Backend**.
+
 ## Git
 Ogni specialista lavora nel proprio worktree/ramo e committa spesso, solo sui propri percorsi. Il leader revisiona e fonde nel ramo d'integrazione `claude/dreamy-ptolemy-r4jk1s`. Per sincronizzarsi: `git merge claude/dreamy-ptolemy-r4jk1s`. Solo il leader fa push.
 

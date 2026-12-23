@@ -8,7 +8,9 @@ import type { WorldIndex } from '../core/worldIndex.ts';
 import { clamp, memory, notify, ownedProvinces, resourceName } from './memory.ts';
 
 /* ───────────── Potenziale statico di ogni provincia (derivato dal mondo, non salvato) ───────────── */
-const RESOURCE_SCALE = [280, 560, 900, 1300]; // per cityTier, al giorno
+const RESOURCE_SCALE = [280, 560, 900, 1300]; // per rango della città principale, al giorno
+const RURAL_PRIMARY = 1.35; // le province rurali vivono della loro risorsa: miniere, pozzi, campi
+const TOWNS = 0.12; // ogni raddoppio del numero di città aggiunge questa quota di attività
 const DEVELOPMENT = [1, 1.25, 1.1, 1, 0.85, 0.75]; // per fascia della nazione
 /** Quota di risorse prodotte ovunque, oltre a quella principale: nessuno parte da zero assoluto. */
 const BASELINE: Partial<Record<ResourceId, number>> = { food: 0.3, materials: 0.26, oil: 0.1, electronics: 0.08, rareEarths: 0.03 };
@@ -17,6 +19,13 @@ const BASELINE: Partial<Record<ResourceId, number>> = { food: 0.3, materials: 0.
  * La geografia decide CHI produce cosa; questo livella QUANTO se ne produce in totale, qualunque sia la mappa.
  */
 const SUPPLY: Partial<Record<ResourceId, number>> = { food: 0.22, materials: 0.47, oil: 0.285, electronics: 0.13, rareEarths: 0.043, manpower: 0.22 };
+/** Numero di province su cui è tarato il gioco. */
+const REFERENCE_PROVINCES = 1286;
+/**
+ * Finezza della mappa, 1 = quella di riferimento, 0,5 = province grandi la metà. Riporta alla stessa scala ciò che si conta
+ * per provincia: depositi, rivolte, obiettivi di guerra. Le entrate sono invece ripartite, quindi non ne dipendono.
+ */
+export const grain = (world: WorldIndex): number => clamp(REFERENCE_PROVINCES / Math.max(1, world.data.provinces.length), 0.35, 1);
 export const nationMoney = (gdp: number): number => Math.max(500, 6.2 * Math.sqrt(Math.max(0, gdp)));
 
 const potentials = new WeakMap<WorldIndex, Map<ProvinceId, Resources>>();
@@ -24,18 +33,21 @@ export function potential(world: WorldIndex, id: ProvinceId): Resources {
   let m = potentials.get(world);
   if (!m) {
     m = new Map();
+    const meanArea = world.data.provinces.reduce((a, p) => a + p.area, 0) / Math.max(1, world.data.provinces.length);
     for (const n of world.data.nations) {
       const ps = n.provinceIds.map((p) => world.province(p));
       const weight = ps.map((p) => Math.pow(Math.max(1000, p.population), 0.8) * (p.isCapital ? 1.4 : 1) * (1 + 0.15 * p.cityTier));
       const total = weight.reduce((a, b) => a + b, 0) || 1;
       const money = nationMoney(n.gdp);
       ps.forEach((p, i) => {
-        const scale = RESOURCE_SCALE[p.cityTier]! * DEVELOPMENT[n.tier]!;
+        // un territorio diviso in due non deve rendere il doppio: conta anche l'estensione
+        const land = clamp(Math.pow(Math.max(1, p.area) / meanArea, 0.35), 0.6, 1.5), towns = 1 + TOWNS * Math.log2(Math.max(1, p.cityIds.length));
+        const scale = RESOURCE_SCALE[p.cityTier]! * DEVELOPMENT[n.tier]! * land * towns;
         const r = emptyResources();
         for (const k in BASELINE) r[k as ResourceId] += scale * BASELINE[k as ResourceId]!;
         r.money += (money * weight[i]!) / total;
         r.manpower += 45 + 65 * Math.pow(Math.max(0, p.population) / 1e6, 0.6);
-        r[p.resource] += scale * (p.resource === 'money' ? 0.9 : p.resource === 'manpower' ? 0.4 : 1);
+        r[p.resource] += scale * (p.resource === 'money' ? 0.9 : p.resource === 'manpower' ? 0.4 : 1) * (p.isCity ? 1 : RURAL_PRIMARY);
         m!.set(p.id, r);
       });
     }
@@ -64,17 +76,24 @@ function difficultyFactor(ctx: Ctx, n: NationId): number {
   if (ctx.state.nations[n]?.human) return d === 'easy' ? 1.25 : 1;
   return d === 'easy' ? 0.85 : d === 'hard' ? 1.15 : 1;
 }
+/** Danni alle città di una provincia, pesati sugli abitanti; senza città valgono quelli del territorio. */
+export function urbanDamage(ctx: Ctx, id: ProvinceId): number {
+  let d = 0, w = 0;
+  for (const c of ctx.world.province(id).cityIds) { const k = Math.max(1, ctx.world.city(c).population); d += ctx.state.cities[c]!.damage * k; w += k; }
+  return w ? d / w : ctx.state.provinces[id]!.buildingDamage;
+}
 /** Produzione giornaliera attuale di una provincia. */
 export function provinceOutput(ctx: Ctx, id: ProvinceId): ResourceBundle {
   const p = ctx.state.provinces[id];
   if (!p) return {};
   const base = potential(ctx.world, id), owner = ctx.state.nations[p.owner]!, primary = ctx.world.province(id).resource;
   const b = p.buildings, recruiting = buildingLevel(ctx, id, 'recruiting_office'), industry = (b.industry ?? 0) * (1 - 0.7 * p.buildingDamage);
-  let k = (0.45 + 0.55 * clamp(p.morale / 75, 0, 1.2)) * occupationFactor(ctx, id) * (1 + BE.infrastructureOutput * (b.infrastructure ?? 0)) * (1 - 0.4 * p.buildingDamage) * difficultyFactor(ctx, p.owner);
+  let k = (0.45 + 0.55 * clamp(p.morale / 75, 0, 1.2)) * occupationFactor(ctx, id) * (1 + BE.infrastructureOutput * (b.infrastructure ?? 0)) * difficultyFactor(ctx, p.owner);
+  const rural = 1 - 0.4 * p.buildingDamage, urban = 1 - 0.2 * (p.buildingDamage + urbanDamage(ctx, id));
   for (const e of memory(ctx.state).effects) if (e.province === id && e.key === 'output') k *= 1 + e.value;
   const out: ResourceBundle = {};
   for (const r of RESOURCE_IDS) {
-    let v = base[r] * k * (1 + (owner.modifiers[r] ?? 0));
+    let v = base[r] * k * (r === 'money' || r === 'manpower' || r === 'electronics' ? urban : rural) * (1 + (owner.modifiers[r] ?? 0)); // le città danno denaro, uomini ed elettronica
     if (r === primary) v *= 1 + BE.industryResource * industry;
     if (r === 'money') v *= 1 + BE.industryMoney * industry;
     if (r === 'manpower') v *= 1 + BE.recruitingManpower * recruiting;
@@ -128,7 +147,7 @@ export function refreshCapacity(ctx: Ctx, n: NationId): void {
   const s = ctx.state, nat = s.nations[n]!, own = ownedProvinces(s, n), peak = maxUnitCost();
   let industry = 0;
   for (const id of own) industry += s.provinces[id]!.buildings.industry ?? 0;
-  const base = (9000 + 900 * own.length + 350 * industry) * (1 + (nat.modifiers.storage ?? 0));
+  const base = (9000 + 900 * own.length * grain(ctx.world) + 350 * industry) * (1 + (nat.modifiers.storage ?? 0));
   for (const r of RESOURCE_IDS) nat.capacity[r] = Math.round(Math.max(base * (r === 'money' ? 5 : r === 'manpower' ? 1.6 : r === 'rareEarths' ? 0.7 : 1), peak[r] * 1.5));
 }
 /** Aggiorna `income` ed `expenses` giornalieri di tutte le nazioni in un'unica passata. */

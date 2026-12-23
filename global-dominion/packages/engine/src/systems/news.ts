@@ -28,12 +28,12 @@ export function writeIssue(ctx: Ctx): void {
     const left = ownedProvinces(s, f.from).length;
     put(18 + rank(f.to, f.from) + ps.length * 2 + (cap ? 14 : 0) + (strategic ? 5 : 0), 'war',
       cap ? `Cade ${cap.cityName}` : home ? `${N.the(f.to)} ${N.verb(f.to, 'riconquista', 'riconquistano')} ${first.cityName}` : ps.length > 1 ? `${N.the(f.to)} ${N.verb(f.to, 'avanza', 'avanzano')}: prese ${ps.length} province` : `${first.cityName} passa ${N.a(f.to)}`,
-      `${ps.length > 1 ? `In un solo giorno le forze ${N.di(f.to)} hanno preso ${list}${ps.length > 3 ? ` e altre ${ps.length - 3} località` : ''}.` : `Le truppe ${N.di(f.to)} controllano ${first.cityName}, finora in mano ${N.a(f.from)}.`}${cap ? ' Il governo ha lasciato la capitale.' : ''}${strategic ? ` Cambia padrone anche un punto chiave: ${strategic.strategic}.` : ''}${left ? ` ${N.A(f.from)} ${left === 1 ? 'resta una sola provincia' : `restano ${left} province`}.` : ''}`, [f.to, f.from], first.id);
+      `${ps.length > 1 ? `In un solo giorno le forze ${N.di(f.to)} hanno preso ${list}${ps.length > 3 ? ` e altre ${ps.length - 3} località` : ''}.` : `Le truppe ${N.di(f.to)} controllano ${first.cityName}${first.name !== first.cityName ? ` (${first.name})` : ''}, finora in mano ${N.a(f.from)}.`}${cap ? ' Il governo ha lasciato la capitale.' : ''}${strategic ? ` Cambia padrone anche un punto chiave: ${strategic.strategic}.` : ''}${left ? ` ${N.A(f.from)} ${left === 1 ? 'resta una sola provincia' : `restano ${left} province`}.` : ''}`, [f.to, f.from], first.id);
   }
   for (const x of d.defeats) put(28 + rank(x.nation) + (x.by ? rank(x.by) : 0), 'war', `${N.the(x.nation)} ${N.verb(x.nation, 'capitola', 'capitolano')}`, x.by ? `Non resta più alcuna provincia sotto il controllo del governo. L’occupazione è completata ${N.da(x.by)}.` : 'Il governo ha cessato di esistere.', x.by ? [x.nation, x.by] : [x.nation]);
   for (const u of d.uprisings) {
     const p = ctx.world.province(u.province);
-    put(12 + rank(u.owner) + (u.freed ? 6 : 0), 'world', u.freed ? `${p.cityName} si solleva e caccia gli occupanti` : `Scontri a ${p.cityName}`, u.freed ? `La città, rimasta senza guarnigione, è tornata ${N.a(p.nationId)}.` : `La popolazione protesta contro il governo ${N.di(u.owner)}. Danni agli impianti, traffico bloccato.`, [u.owner], u.province);
+    put(12 + rank(u.owner) + (u.freed ? 6 : 0), 'world', u.freed ? `${p.cityName} si solleva e caccia gli occupanti` : `Scontri a ${p.cityName}`, u.freed ? `${p.isCity ? 'La città, rimasta' : 'La zona, rimasta'} senza guarnigione, è tornata ${N.a(p.nationId)}.` : `La popolazione protesta contro il governo ${N.di(u.owner)}. Danni agli impianti, traffico bloccato.`, [u.owner], u.province);
   }
 
   // bollettino delle perdite: differenza dei contatori militari rispetto a ieri

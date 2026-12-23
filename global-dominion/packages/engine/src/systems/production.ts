@@ -11,6 +11,8 @@ import { bundleText, memory, notify, num, provinceList, resourceName } from './m
 
 export const MAX_QUEUE = 5;
 const MIN_MORALE_OCCUPIED = 30;
+/** Rallentamento di cantieri e produzione in una città distrutta del tutto. */
+const DAMAGE_SLOWDOWN = 0.6;
 
 const lacking = (r: Resources, c: ResourceBundle): CommandResult =>
   fail(`Risorse insufficienti: servono ancora ${missingResources(r, c).map((k) => `${num(Math.ceil((c[k] ?? 0) - r[k]))} ${resourceName(k)}`).join(', ')}.`);
@@ -222,8 +224,9 @@ export const productionSystem: EngineSystem = {
       const c = s.cities[id]!;
       if (!c.construction && !c.production && !c.queue.length) continue;
       const slow = Math.round(30 * slowdown(s.nations[s.provinces[c.provinceId]!.owner]!));
-      if (c.construction) c.construction.endTick += slow;
-      if (c.production) c.production.endTick += slow;
+      const ruins = Math.round(30 * DAMAGE_SLOWDOWN * c.damage); // fabbriche e linee elettriche colpite
+      if (c.construction) c.construction.endTick += slow + ruins;
+      if (c.production) c.production.endTick += slow + ruins;
       if (!c.production && c.queue.length) advanceQueue(ctx, c);
     }
   },

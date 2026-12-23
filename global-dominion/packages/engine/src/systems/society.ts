@@ -2,6 +2,7 @@ import { RESOURCE_IDS, type NationId, type ProvinceId } from '@gd/shared';
 import type { Ctx, EngineSystem } from '../core/context.ts';
 import { buildingLevel, captureProvince, emptyResources } from '../core/helpers.ts';
 import { moraleShift } from './diplomacy.ts';
+import { grain } from './economy.ts';
 import { foesOf, bundleText, clamp, isHuman, memory, notify, ownedProvinces } from './memory.ts';
 import { Names } from './text.ts';
 
@@ -49,12 +50,12 @@ function updateMorale(ctx: Ctx): void {
 /* ───────────── Rivolte ───────────── */
 const RIOT_MORALE = 32;
 export function uprisings(ctx: Ctx): void {
-  const s = ctx.state, held = garrisoned(ctx), N = new Names(ctx), m = memory(s);
+  const s = ctx.state, held = garrisoned(ctx), N = new Names(ctx), m = memory(s), rate = grain(ctx.world);
   for (const id of Object.keys(s.provinces)) {
     const p = s.provinces[id]!, st = ctx.world.province(id), foreign = st.nationId !== p.owner, limit = foreign ? RIOT_MORALE : 12;
     if (p.morale >= limit || (p.capturedTick >= 0 && s.tick - p.capturedTick < 720)) continue;
     const guard = held.has(id), owner = p.owner;
-    const chance = clamp((limit - p.morale) / 90, 0.02, 0.3) * (guard ? 0.35 : 1) * Math.max(0.2, 1 + (s.nations[owner]!.modifiers.uprising ?? 0));
+    const chance = clamp((limit - p.morale) / 90, 0.02, 0.3) * (guard ? 0.35 : 1) * rate * Math.max(0.2, 1 + (s.nations[owner]!.modifiers.uprising ?? 0));
     if (ctx.rng() >= chance) continue;
     const freed = foreign && !guard && !!s.nations[st.nationId]?.alive;
     m.day.uprisings.push({ province: id, owner, freed });
@@ -72,7 +73,7 @@ export function uprisings(ctx: Ctx): void {
     notify(ctx, [owner, st.nationId], {
       type: 'uprising', severity: 'danger', provinceId: id, pos: st.center, data: { freed },
       title: freed ? `${st.cityName} insorge e torna ${N.a(st.nationId)}` : `Rivolta a ${st.cityName}`,
-      body: freed ? 'Nessuna guarnigione presidiava la città.' : guard ? 'La guarnigione ha ripreso il controllo, ma i danni agli impianti sono seri.' : 'Scontri e incendi hanno danneggiato gli impianti.',
+      body: freed ? `Nessuna guarnigione presidiava ${st.isCity ? 'la città' : 'la zona'}.` : guard ? 'La guarnigione ha ripreso il controllo, ma i danni agli impianti sono seri.' : 'Scontri e incendi hanno danneggiato gli impianti.',
     });
   }
 }
@@ -115,7 +116,7 @@ function onCaptured(ctx: Ctx, id: ProvinceId, from: NationId, to: NationId): voi
     moraleShift(ctx, from, -12);
     moraleShift(ctx, to, 5);
     relocateCapital(ctx, from);
-  } else if (st.nationId === from) moraleShift(ctx, from, -1);
+  } else if (st.nationId === from) moraleShift(ctx, from, -grain(ctx.world));
   if (ctx.world.nation(to).capitalProvinceId === id && s.nations[to]!.capitalProvinceId !== id) { // la capitale storica è stata liberata
     s.nations[to]!.capitalProvinceId = id;
     moraleShift(ctx, to, 8);

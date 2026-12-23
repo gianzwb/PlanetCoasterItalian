@@ -1,6 +1,7 @@
 import { TICKS_PER_DAY, TRADABLE_IDS, days, tickToDay, type NationId, type Proposal, type TreatyType } from '@gd/shared';
 import type { Ctx } from '../../core/context.ts';
 import { areAllied, coalitionOf, getRelation, hasTreaty, isAtWar } from '../../core/helpers.ts';
+import { grain } from '../../systems/economy.ts';
 import { evaluateProposal } from '../../systems/dialogue.ts';
 import { MAX_COALITION, TRUCE_DAYS, underGrace, joinError, proposalError, pushMessage, strengthOf } from '../../systems/diplomacy.ts';
 import { foesOf, aiMemory, clamp, isHuman, ownedProvinces, pick } from '../../systems/memory.ts';
@@ -59,7 +60,7 @@ function considerWar(ctx: Ctx, n: NationId, foes: readonly NationId[]): void {
     if (op > 20 || underGrace(ctx, n, t.id)) continue;
     if (hasTreaty(s, n, t.id, 'nonAggression') && s.tick - getRelation(s, n, t.id).sinceTick < days(TRUCE_DAYS)) continue; // tregua
     // annettere un piccolo Stato inerme porta poco e costa reputazione
-    const size = ownedProvinces(s, t.id).length, prize = size <= 1 ? 0.3 : size === 2 ? 0.55 : 1;
+    const size = ownedProvinces(s, t.id).length * grain(ctx.world), prize = size < 1.5 ? 0.3 : size < 2.5 ? 0.55 : 1;
     const ratio = (strengthOf(ctx, n) + 1) / (blocStrength(ctx, t.id) + 1), grudge = op < 0 ? 1 + -op / 40 : 0.35;
     if (ratio < (op < -60 ? 0.8 : 1.15)) continue;
     // chi è vicino a sostenitori potenti della vittima ci pensa due volte

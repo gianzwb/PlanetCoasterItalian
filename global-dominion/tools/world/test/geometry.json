@@ -1,0 +1,37 @@
+{
+ "topology.json": {
+  "sha1": "166527983938f8ce3523fbb49be1b4d98f96c203",
+  "provinces": 2622,
+  "polygons": 5815,
+  "arcs": 10834,
+  "vertices": 253974,
+  "arcsUsedMoreThanTwice": 0,
+  "sharedArcs": 6441,
+  "invalid": 0,
+  "landKm2": 134423908,
+  "spillKm2": 84003.2,
+  "deepSpillKm2": 0.0,
+  "uncoveredKm2": 109587.8,
+  "holesKm2": 0.0,
+  "overlapKm2": 0.0,
+  "thinMainPieces": 2
+ },
+ "topology-hi.json": {
+  "sha1": "f3ced4fc0cf624b907e9931095725fd4096c38be",
+  "provinces": 2622,
+  "polygons": 7994,
+  "arcs": 13022,
+  "vertices": 673171,
+  "arcsUsedMoreThanTwice": 0,
+  "sharedArcs": 6449,
+  "invalid": 0,
+  "landKm2": 134449258,
+  "spillKm2": 4760.2,
+  "deepSpillKm2": 0.0,
+  "uncoveredKm2": 4990.4,
+  "holesKm2": 0.0,
+  "overlapKm2": 0.0,
+  "thinMainPieces": 2
+ },
+ "neutralIslands": 987
+}

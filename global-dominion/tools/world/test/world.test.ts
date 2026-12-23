@@ -108,7 +108,8 @@ describe('world.json', () => {
     expect(route([52, 27], [62, 24])).toBeLessThan(1700); // Hormuz
     expect(route([40, 17], [50, 13])).toBeLessThan(1800); // Bab el-Mandeb
     expect(route([92, 8], [108, 5])).toBeLessThan(3000); // Malacca
-    expect(route([170, 30], [-170, 30])).toBeLessThan(2600); // antimeridiano
+    const pac = [nearest(170, 30), nearest(-170, 30)].map((i) => w.nav.nodes[i]!.pos) as [[number, number], [number, number]];
+    expect(route(...pac)).toBeLessThan(haversineKm(...pac) * 1.25); // antimeridiano: rotta quasi diretta
   });
   it('non attraversa il mare via terra né la terra via mare', () => {
     const bad: string[] = [];

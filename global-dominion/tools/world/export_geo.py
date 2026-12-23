@@ -1,5 +1,5 @@
 """Geometrie per il rendering: topologia delle province (due livelli), fiumi, laghi, strade, città minori, etichette."""
-import gzip, pickle, unicodedata
+import gzip, pickle, re, unicodedata
 from collections import defaultdict
 import numpy as np
 import shapely
@@ -10,6 +10,7 @@ from shapely.strtree import STRtree
 from common import *
 from config import *
 from glyphs import san
+from provinces import polys
 
 GEO = OUT / 'geo'
 WORLD = None
@@ -36,22 +37,63 @@ def feat(g, n=3, **p):
     m = mapping(g); return {'type': 'Feature', 'properties': p, 'geometry': {'type': m['type'], 'coordinates': rc(m['coordinates'], n)}}
 
 
+def loops(c):
+    """Spezza un anello di vertici interi dove ripassa per lo stesso punto: niente strozzature né spine di area nulla."""
+    out, st, at = [], [], {}
+    for v in c:
+        if v in at:
+            k = at[v]; l = st[k:]
+            for u in l[1:]: del at[u]
+            del st[k + 1:]
+            if len(l) >= 3: out.append(l)
+        else: at[v] = len(st); st.append(v)
+    if len(st) >= 3: out.append(st)
+    ar = [sum(l[t - 1][0] * l[t][1] - l[t][0] * l[t - 1][1] for t in range(len(l))) for l in out]
+    return [l for l, x in zip(out, ar) if x > 0], [l for l, x in zip(out, ar) if x < 0]
+
+
+def quantized(cov, tol, q):
+    """Poligoni validi in coordinate intere: [(provincia, [esterno, fori…])]. La quantizzazione può incrociare due tratti vicinissimi: si toglie il vertice colpevole a tutte le province che lo usano, così gli archi restano condivisi."""
+    raw = []
+    for i, g in enumerate(cov):
+        ps = polys(g); mx = max(p.area for p in ps)
+        for p in ps:
+            if p.area < tol * tol * 1.5 and p.area < mx: continue  # isolotti invisibili a questa scala
+            rs = []
+            for j, r in enumerate([p.exterior, *p.interiors]):
+                co = np.asarray(r.coords)[:-1]  # interno sempre a sinistra: esterni antiorari, fori orari
+                if shapely.is_ccw(r) != (j == 0): co = co[::-1]
+                rs.append([tuple(v) for v in np.round(co * q).astype(int).tolist()])
+            raw.append((i, rs))
+    gone = set()
+    for turn in range(40):
+        out, bad = [], set()
+        for i, rs in raw:
+            pos, neg = [], []
+            for r in rs:
+                r = [v for v in r if v not in gone]; r = [v for t, v in enumerate(r) if v != r[t - 1]]
+                x, y = loops(r); pos += x; neg += y
+            ps = [[l] for l in pos]
+            for h in neg:
+                k = 0
+                if len(ps) > 1:
+                    m = shapely.Polygon(h).representative_point(); k = next((t for t, l in enumerate(pos) if shapely.Polygon(l).contains(m)), 0)
+                if ps: ps[k].append(h)
+            for l in ps:
+                g = shapely.Polygon(l[0], l[1:])
+                if not g.is_valid:
+                    w = re.search(r'\[(\S+) (\S+)\]', shapely.is_valid_reason(g)); x, y = float(w[1]), float(w[2])
+                    bad.add(min((v for r in l for v in r), key=lambda v: (v[0] - x) ** 2 + (v[1] - y) ** 2))
+                out.append((i, l))
+        if not bad: break
+        gone |= bad
+    print('   vertici tolti per incroci', len(gone), 'giri', turn + 1)
+    return out
+
+
 def topology(name, geoms, tol, q, free=()):
     """Archi condivisi quantizzati a 1/q di grado, con le province a sinistra e a destra (-1 = mare o terra neutrale)."""
-    cov = shapely.coverage_simplify(geoms, tol)
-    rings = []  # (provincia, poligono, anello) in interi
-    for i, g in enumerate(cov):
-        ps = [p for p in getattr(g, 'geoms', [g]) if p.geom_type == 'Polygon' and not p.is_empty]
-        mx = max(p.area for p in ps)
-        for k, p in enumerate(ps):
-            if p.area < tol * tol * 1.5 and p.area < mx: continue  # isolotti invisibili a questa scala
-            for j, r in enumerate([p.exterior, *p.interiors]):
-                # interno sempre a sinistra: esterni antiorari, fori orari
-                ccw = shapely.is_ccw(r); co = np.asarray(r.coords)[:-1]
-                if ccw != (j == 0): co = co[::-1]
-                c = np.round(co * q).astype(int)
-                keep = np.any(c != np.roll(c, 1, 0), 1); c = c[keep]
-                if len(c) >= 3: rings.append((i, k, j, [tuple(v) for v in c.tolist()]))
+    rings = [(i, k, j, r) for k, (i, l) in enumerate(quantized(shapely.coverage_simplify(geoms, tol), tol, q)) for j, r in enumerate(l)]  # (provincia, poligono, anello)
     nb = defaultdict(set)
     for _, _, _, c in rings:
         n = len(c)
@@ -120,7 +162,7 @@ def build():
     lakes = [(shape(f['geometry']), f['properties']) for f in load_ne('ne_10m_lakes') if f['geometry']]
     # i grandi laghi restano fuori dalla tinta politica
     big = unary_union([g for g, p in lakes if (p['scalerank'] or 0) <= 1 and g.area > .35])
-    from provinces import drawn_land, polys
+    from provinces import drawn_land
     owned = STRtree([q for g in G for q in polys(g)]); land = polys(drawn_land())
     free = [q for q in land if q.area > 2e-3 and q.bounds[1] > -60 and not len(owned.query(q, 'intersects'))]
     print('topologia; terre senza provincia', len(free)); topology('topology.json', G, .022, 500, free); topology('topology-hi.json', G, .0035, 2000, free)
@@ -190,8 +232,8 @@ def build():
     print('  città con area urbana', len(of)); write('urban.geojson', fc(uf))
 
     # ── città minori, aeroporti, porti ──
-    tree = STRtree(G); main = {(p['cityName']) for p in W['provinces']}; feats = []
-    cs = np.array([p['center'] for p in W['provinces']])
+    feats = []
+    cs = np.array([c['pos'] for c in W['cities']] + [p['center'] for p in W['provinces']])  # le città giocabili hanno il loro simbolo
     for f in load_ne('ne_10m_populated_places'):
         p = f['properties']; xy = f['geometry']['coordinates']
         if (np.abs(cs - xy).max(1) < .06).any(): continue

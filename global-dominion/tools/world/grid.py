@@ -254,7 +254,7 @@ def base(P, cities, terr):
                 km = X[j][3]; dm = 14 if rc == 2 else 26 if rc else 34
                 if all(abs(km - g) >= dm for g in got): got.append(km); gaps.add(X[j][:3])
             # lunghi tratti senza ponti: un varco (guado, traghetto) a distanza plausibile
-            total = X[-1][3]; got = sorted(got); far = 130 if np.mean([slow[x[0], x[1]] for x in X]) > .5 else 90
+            total = X[-1][3]; got = sorted(got); far = 110 if np.mean([slow[x[0], x[1]] for x in X]) > .5 else 60
             pts = [0] + got + [total]
             for a, b in zip(pts, pts[1:]):
                 n = int((b - a) / far + .5)  # nessun tratto più lungo di una volta e mezza `far`, anche quando il fiume è corto

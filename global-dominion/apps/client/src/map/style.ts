@@ -89,10 +89,10 @@ export function buildStyle(tileSize: number): StyleSpecification {
     // ── confini ──
     { id: 'coast', type: 'line', source: 'borders', filter: ['==', ['get', 'c'], 1], layout: { 'line-join': 'round' }, paint: { 'line-color': '#0f1c23', 'line-width': z(2, .5, 5, 1, 8, 1.8), 'line-opacity': z(2, .4, 5, .75) } },
     { id: 'coast-light', type: 'line', source: 'borders', minzoom: 5.4, filter: ['==', ['get', 'c'], 1], layout: { 'line-join': 'round' }, paint: { 'line-color': '#a8d0cd', 'line-width': z(5.4, 1, 8, 3.2, 10, 6), 'line-offset': z(5.4, 1, 8, 2.8, 10, 4.6), 'line-blur': z(5.4, .8, 10, 5), 'line-opacity': z(5.4, 0, 6.6, .38) } },
-    { id: 'pborder-case', type: 'line', source: 'borders', minzoom: 3.4, filter: ['==', ['get', 'c'], 0], layout: { 'line-join': 'round' },
-      paint: { 'line-color': '#f3ead2', 'line-width': z(3.6, .8, 6, 2.2, 9, 3.4), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.6, 0, 5, ['*', .16, ['-', 1, fs('k', 0)]], 8, ['*', .22, ['-', 1, fs('k', 0)]]] as unknown as E } },
-    { id: 'pborder', type: 'line', source: 'borders', minzoom: 3.2, filter: ['==', ['get', 'c'], 0], layout: { 'line-join': 'round' },
-      paint: { 'line-color': '#1a1c18', 'line-width': z(3.2, .35, 5, .8, 8, 1.5), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.2, 0, 4, ['*', .6, ['-', 1, fs('k', 0)]], 7, ['*', .72, ['-', 1, fs('k', 0)]]] as unknown as E } },
+    { id: 'pborder-case', type: 'line', source: 'borders', minzoom: 3.4, filter: ['==', ['get', 'c'], 0], layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': '#f6edd6', 'line-width': z(3.6, 1.2, 5, 2.4, 7, 3.4, 9, 4.6), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.6, 0, 4.6, ['*', .2, ['-', 1, fs('k', 0)]], 6, ['*', .34, ['-', 1, fs('k', 0)]], 9, ['*', .4, ['-', 1, fs('k', 0)]]] as unknown as E } },
+    { id: 'pborder', type: 'line', source: 'borders', minzoom: 3.2, filter: ['==', ['get', 'c'], 0], layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': '#12140f', 'line-width': z(3.2, .4, 4.5, .85, 6, 1.2, 9, 1.9), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.2, 0, 4, ['*', .7, ['-', 1, fs('k', 0)]], 6, ['*', .9, ['-', 1, fs('k', 0)]]] as unknown as E } },
     ...([['l', -1], ['r', 1]] as const).map(([side, sg]): LayerSpecification => ({
       id: `glow-${side}`, type: 'line', source: 'glow', layout: { 'line-join': 'round' },
       paint: { 'line-color': ['to-color', fs(side, '#000000')] as unknown as E,

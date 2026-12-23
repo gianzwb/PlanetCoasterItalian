@@ -9,6 +9,8 @@ from common import *
 from config import *
 from glyphs import san
 from nav import TERR, terrain_grid, cell
+from cities import fallback_area
+import grid
 
 
 def pid(n): return ID3.get(n, n)
@@ -82,7 +84,7 @@ def build():
         c = p['geom'].centroid
         if base == 4 and c.y > 36 and -12 < c.x < 30: base = 0  # mediterraneo asciutto, non deserto
         p['terrain'] = 3 if mo > .42 else 2 if mo + hi > .5 else base
-        if p['area'] < 3500 and p['citypop'] > 900_000: p['terrain'] = 7
+        if p['area'] < 3500 and sum(v['pop'] for v in p['cities']) > 900_000: p['terrain'] = 7
         p['strategic'] = None
     for x, y, rkm, nm in [(q[1], q[2], 0, q[0]) for q in STRATEGIC]:
         j = min(range(N), key=lambda i: P[i]['geom'].distance(Point(x, y)))
@@ -97,17 +99,16 @@ def build():
         tier[n] = 1 if n in TIER1 else 2 if n in TIER2 else 3 if g > 150_000 or pop > 38e6 else 4 if (len(byn[n]) >= 3 or g > 25_000) else 5
     for n in nats:
         ids = sorted(byn[n], key=lambda i: -P[i]['citypop'])
-        cap = [i for i in ids if P[i]['iscap']]
-        want = {'ISR': 'Gerusalemme', 'NLD': 'Amsterdam', 'BOL': 'La Paz', 'ZAF': 'Pretoria', 'CIV': 'Abidjan', 'LKA': 'Colombo', 'IND': 'Delhi', 'PSX': 'Ramallah', 'SDS': 'Giuba', 'SAH': 'Laayoune', 'KAZ': 'Astana', 'TZA': 'Dodoma', 'NGA': 'Abuja', 'BEN': 'Porto'}.get(n)
-        w = [i for i in ids if want and want.lower() in (P[i]['city'] or '').lower()]
-        c = (w or cap or ids)[0]
-        if not cap: print('  capitale assente in NE:', n, '→', P[c]['city'])
+        c = next((i for i in ids if P[i]['iscap']), ids[0])
         for k, i in enumerate(ids):
-            p = P[i]; q = p['citypop']
+            p = P[i]
             p['cap'] = i == c
-            p['tier'] = 3 if q >= 3e6 else 2 if q >= 9e5 else 1 if q >= 3e5 else 0
-            if p['cap']: p['tier'] = max(p['tier'], 3 if tier[n] <= 2 else 2 if tier[n] == 3 else 1)
-            elif p['tier'] == 0 and q > 20000 and k < max(1, round(len(ids) * .42)): p['tier'] = 1
+            for v in p['cities']:
+                v['cap'] = i == c and v['main']; q = v['pop']
+                v['tier'] = 3 if q >= 3e6 else 2 if q >= 9e5 else 1
+                if v['cap']: v['tier'] = max(v['tier'], 3 if tier[n] <= 2 else 2 if tier[n] == 3 else 1)
+                v['vp'] = [0, 1, 3, 6][v['tier']] + ([0, 12, 8, 5, 3, 1][tier[n]] if v['cap'] else 0)
+            p['cap'] = i == c; p['tier'] = p['cities'][0]['tier'] if p['cities'] else 0
         byn[n] = [c] + [i for i in byn[n] if i != c]
 
     # ── risorse ──
@@ -120,7 +121,7 @@ def build():
         s = {'oil': near(OIL, p) * 1.05, 'rareEarths': near(RARE, p) * 1.25, 'materials': near(MATERIALS, p) * .95 + .25 * h[3] + .2 * h[2] + .12,
              'food': fert * .98 + .06 + (.25 if abs(p['lab'][1]) < 56 else -.2),
              'electronics': (min(1.6, .35 + gpc / 38000) if n in TECH_NATIONS else 0) * [.3, .62, 1.05, 1.6][p['tier']],
-             'money': (.5 + gpc / 45000 if p['tier'] == 3 else 0) + (1.2 if p['city'] in ('Londra', 'New York', 'Zurigo', 'Singapore', 'Francoforte', 'Dubai', 'Lussemburgo', 'Panama', 'Shanghai', 'Milano', 'Hong Kong', 'Ginevra', 'Tokyo') else 0)}
+             'money': (.5 + gpc / 45000 if p['tier'] == 3 else 0) + (1.2 if p['cities'] and p['city'] in ('Londra', 'New York', 'Zurigo', 'Singapore', 'Francoforte', 'Dubai', 'Lussemburgo', 'Panama', 'Shanghai', 'Milano', 'Hong Kong', 'Ginevra', 'Tokyo') else 0)}
         p['rs'] = s; p['resource'] = max(s, key=s.get)
     for n in nats:  # le nazioni medie non restano senza cibo o materie prime
         ids = byn[n]
@@ -152,13 +153,9 @@ def build():
     def edge(a, b, mode, path, t=0, rd=0):
         g = fix(path); g[0], g[-1] = nodes[a]['pos'], nodes[b]['pos']
         edges.append(dict(id=len(edges), a=a, b=b, mode=mode, km=round(max(.5, line_km(g)), 1), terrain=TERR[t], road=rd, geom=g))
-    cost = np.load(WORK / 'nav_cost.npy', mmap_mode='r')
     adj = defaultdict(set)
-    for i, j, path, c in D['ledges']:
-        smp = [cell(path[k][0] + (path[k + 1][0] - path[k][0]) * f, path[k][1] + (path[k + 1][1] - path[k][1]) * f) for k in range(len(path) - 1) for f in np.linspace(0, 1, 6)]
-        t = Counter(int(terr[q]) for q in smp).most_common(1)[0][0]
-        cs = np.median([cost[q] for q in smp])
-        edge(P[i]['ln'], P[j]['ln'], 'land', path, t, 2 if cs < .5 else 1 if cs < 1.2 else 0)
+    for i, j, path, c, t, rd in D['ledges']:
+        edge(P[i]['ln'], P[j]['ln'], 'land', path, t, rd)
         adj[i].add(j); adj[j].add(i)
     for i in order:
         if P[i]['port']: edge(P[i]['ln'], P[i]['pn'], 'port', P[i]['port']['path'], P[i]['terrain'], 1)
@@ -172,16 +169,22 @@ def build():
         if isinstance(a, tuple): path = [P[a[1]]['port']['pos']] + list(path)
         edge(sn(a), sn(b), 'sea', path)
 
-    VP = [1, 3, 5, 8]
-    provinces = []
+    provinces, cities_, urbans = [], [], []
+    near_sea = np.load(WORK / 'nav_seaok.npy', mmap_mode='r')
+    def coastal(q): r, c = cell(*q); return bool(np.asarray(near_sea[max(0, r - 3):r + 4, max(0, c - 4):c + 5]).any())
     for i in order:
         p = P[i]; n = p['nation']
         # nome coerente con la città principale quando la provincia porta il nome di un centro minore
         if any(q['name'] == p['name'] and q['pop'] < p['citypop'] * .6 for q in p['places']) and p['city'] not in [P[k]['name'] for k in byn[n]] and len(byn[n]) > 1: p['name'] = p['city']
         a = p['geom'].contains(Point(p['lab']))
-        d = dict(id=p['id'], index=idx[i], nationId=pid(n), name=san(p['name']), cityName=san(p['city']), center=nodes[p['ln']]['pos'], label=rnd(p['lab']), bbox=bbox(p['geom']), area=round(p['area']), population=int(round(p['pop'], -3)) or 1000,
-                 terrain=TERR[p['terrain']], isCapital=p['cap'], isCity=p['tier'] > 0, cityTier=p['tier'], coastal=bool(p['port']), resource=p['resource'],
-                 victoryPoints=VP[p['tier']] + ([0, 12, 8, 5, 3, 1][tier[n]] if p['cap'] else 0) + (4 if p['strategic'] else 0), adjacent=sorted(P[j]['id'] for j in adj[i]), landNode=p['ln'],
+        cs = []
+        for k, v in enumerate(p['cities']):
+            q = dict(id=f"{p['id']}-c{k + 1}", index=len(cities_), provinceId=p['id'], name=san(v['name']), pos=list(v['pos']), population=int(v['pop']) or 1000, tier=v['tier'], isCapital=v['cap'], isMain=v['main'],
+                     coastal=coastal(v['pos']), areaKm2=round(v['urban'][1]) if v['urban'] else fallback_area(v['pop']), victoryPoints=v['vp'])
+            cities_.append(q); cs.append(q['id']); urbans.append(v['urban'][0] if v['urban'] else None)
+        d = dict(id=p['id'], index=idx[i], nationId=pid(n), name=san(p['name']), cityIds=cs, cityName=san(p['city']), center=nodes[p['ln']]['pos'], label=rnd(p['lab']), bbox=bbox(p['geom']), area=round(p['area']), population=max(int(round(p['pop'], -3)), 1000, round(sum(v['pop'] for v in p['cities']) * 1.02)),
+                 terrain=TERR[p['terrain']], isCapital=p['cap'], isCity=bool(cs), cityTier=p['tier'], coastal=bool(p['port']), resource=p['resource'],
+                 victoryPoints=1 + sum(v['vp'] for v in p['cities']) + (4 if p['strategic'] else 0), adjacent=sorted(P[j]['id'] for j in adj[i]), landNode=p['ln'],
                  hasAirport=len(atree.query(p['geom'], 'contains')) > 0)
         if p['pn'] is not None: d['portNode'] = p['pn']
         if p['strategic']: d['strategic'] = p['strategic']
@@ -220,10 +223,10 @@ def build():
         nations.append(dict(id=pid(n), iso2=ISO2.get(n) or c['ISO_A2_EH'].lower(), name=NAMES_IT.get(n) or c['NAME_IT'], nameEn=c['NAME_EN'], color=col[n], continent=CONTINENT.get(n) or cont[c['CONTINENT']], tier=tier[n],
                             population=int(c['POP_EST']), gdp=int(max(0, c['GDP_MD'])), capitalProvinceId=cap['id'], provinceIds=[P[i]['id'] for i in ids], center=rnd(ctr), bbox=bb))
     OUT.mkdir(parents=True, exist_ok=True)
-    w = dict(version=1, nations=nations, provinces=provinces, nav=dict(nodes=nodes, edges=edges))
+    w = dict(version=2, nations=nations, provinces=provinces, cities=cities_, nav=dict(nodes=nodes, edges=edges))
     s = json.dumps(w, ensure_ascii=False, separators=(',', ':'))
     (OUT / 'world.json').write_text(s, encoding='utf-8')
-    pickle.dump(dict(geoms=[P[i]['geom'] for i in order], places=[P[i]['places'] for i in order], cities=[P[i]['city'] for i in order]), open(WORK / 'final.pkl', 'wb'))
+    pickle.dump(dict(geoms=[P[i]['geom'] for i in order], places=[P[i]['places'] for i in order], cities=[P[i]['city'] for i in order], urbans=urbans, order=order), open(WORK / 'final.pkl', 'wb'))
     # maschera terra/mare a 1/10° per i test
     f = 3
     lm = (np.asarray(np.load(WORK / 'land.npy', mmap_mode='r')) > 0) | (np.asarray(prov) >= 0)
@@ -238,6 +241,8 @@ def build():
         k = np.flatnonzero(np.r_[True, v[1:] != v[:-1]]); L_ = np.diff(np.r_[k, len(v)])
         rows.append(''.join(f'{n_}{v[q]}' for q, n_ in zip(k, L_)))
     (ROOT / 'tools/world/test/landmask.json').write_text(json.dumps(dict(res=RES // f, rows=rows), separators=(',', ':')))
+    grid.write(D['grid'], idx)
+    print(f'città {len(cities_)}, province rurali {sum(not p["cityIds"] for p in provinces)}, punti vittoria {sum(p["victoryPoints"] for p in provinces)}')
     print(f'nazioni {len(nations)}  province {len(provinces)}  nodi {len(nodes)}  archi {Counter(e["mode"] for e in edges)}  {len(s.encode()) / 1e6:.2f} MB')
     print('nazioni per rango', Counter(x['tier'] for x in nations))
 

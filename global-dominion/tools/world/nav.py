@@ -14,6 +14,7 @@ from skimage.graph import MCP_Geometric
 from common import *
 from config import *
 from rasters import TR
+import cities, grid
 
 TERR = ['plains', 'forest', 'hills', 'mountains', 'desert', 'jungle', 'tundra', 'urban', 'swamp']
 
@@ -88,36 +89,6 @@ def mcp_path(cost, start, ends, lat):
     return best, m.traceback(best), cum[best]
 
 
-def land_edge(job):
-    """Collegamento terrestre tra due città di province confinanti."""
-    i, j, ca, cb, bi, bj = job
-    dx = cb[0] - ca[0]
-    if abs(dx) > 180: cb = (cb[0] - 360 * np.sign(dx), cb[1])
-    ra, xa = int((90 - ca[1]) * RES), int(math.floor((ca[0] + 180) * RES))
-    rb, xb = int((90 - cb[1]) * RES), int(math.floor((cb[0] + 180) * RES))
-    for att in range(3):
-        pad = [45, 140, 320][att]
-        r0, r1, c0, c1 = window((ra, rb), (xa, xb), pad)
-        cols = np.arange(c0, c1 + 1) % GW
-        pr = G['prov'][r0:r1 + 1][:, cols]; co = np.array(G['cost'][r0:r1 + 1][:, cols], float)
-        both = (pr == i) | (pr == j)
-        co = np.where(both, co, co * 3.0)
-        co[~np.array(G['landok'][r0:r1 + 1][:, cols])] = -1
-        s, e = (ra - r0, xa - c0), (rb - r0, xb - c0)
-        if co[s] < 0: co[s] = 3
-        if co[e] < 0: co[e] = 3
-        _, path, c = mcp_path(co, s, [e], (ca[1] + cb[1]) / 2)
-        if path is not None: break
-    else:
-        return None
-    pts = [((q + c0 + .5) / RES - 180, 90 - (r + r0 + .5) / RES) for r, q in path]
-    pts[0], pts[-1] = ca, cb
-    if len(pts) == 1: pts = [ca, cb]
-    ok = lambda x, y: bool(G['landok'][min(GH - 1, int((90 - y) * RES)), int(math.floor((x + 180) * RES)) % GW])
-    p = simplify_ok(smooth(pts, ok), ok, 0.022)
-    return i, j, [tuple(q) for q in p], float(c)
-
-
 def sea_path(job):
     """Rotta tra due punti d'acqua. Ritorna la spezzata o None."""
     a, b, k, maxr = job
@@ -155,6 +126,22 @@ def carve(mask, pts, val=1):
             mask[r, c] = val
             if pr and pr[0] != r and pr[1] != c: mask[pr[0], c] = val  # connessione a 4
             pr = (r, c)
+
+
+WANT_CAP = {'ISR': 'Gerusalemme', 'NLD': 'Amsterdam', 'BOL': 'La Paz', 'ZAF': 'Pretoria', 'CIV': 'Abidjan', 'LKA': 'Colombo', 'IND': 'Delhi', 'PSX': 'Ramallah', 'SDS': 'Giuba', 'SAH': 'Laayoune', 'KAZ': 'Astana', 'TZA': 'Dodoma', 'NGA': 'Abuja', 'BEN': 'Porto'}
+
+
+def capitals(P, inside, cinfo):
+    """Luogo capitale di ogni nazione: scelta editoriale, poi NE, poi la città maggiore."""
+    byn = defaultdict(list)
+    for i, p in enumerate(P): byn[p['nation']] += [q for _, q in inside[i]]
+    out = {}
+    for n, qs in byn.items():
+        if not qs: print('  nazione senza luoghi abitati in NE:', n); continue
+        w = [q for q in qs if n in WANT_CAP and WANT_CAP[n].lower() in q['name'].lower()]; c = [q for q in qs if q['cap'] and q['a3'] == n] or [q for q in qs if q['cap']]
+        if not (w or c): print('  capitale assente in NE:', n)
+        out[n] = max(w or c or qs, key=lambda q: q['pop'])['k']
+    return out
 
 
 def build():
@@ -207,29 +194,37 @@ def build():
         near = {int(v) for v in lcomp[max(0, r - 1):r + 2, max(0, c - 1):c + 2].ravel()} & set(s_)
         f = max((s_[k_] for k_ in near), default=0) / t
         return 1 if f > .35 else .05
+    chosen = set(cities.pick(places, D['cinfo'], ATTACH)); ushape, _ = cities.urban_shapes(places, chosen)
+    for k, q in enumerate(places): q['k'] = k; q['city'] = k in chosen
+    capk = capitals(P, inside, D['cinfo'])
     for i, p in enumerate(P):
         cand = [q for _, q in inside[i]]
-        best = max(cand, key=lambda q: massw(i, q) * q['pop'] * (50 if q['cap'] and q['a3'] == p['nation'] else 1) * (1 if not q['adm1'] else 1.15) + 1, default=None)
+        rank = lambda q: massw(i, q) * q['pop'] * (50 if q['cap'] and q['a3'] == p['nation'] else 1) * (1 if not q['adm1'] else 1.15) + 1 + 1e12 * (q['k'] == capk.get(p['nation']))
+        for q in cand:
+            if q['k'] == capk.get(p['nation']): q['city'] = True
+        best = max([q for q in cand if q['city']] or cand, key=rank, default=None)
         fx = CITY_FIX.get((p['nation'], p['name']))
-        if fx: best = dict(name=fx[0], x=fx[1], y=fx[2], pop=fx[3], cap=p['nation'] in ('PSX', 'SDS'), a3=p['nation'], adm1=False)
+        if fx: best = dict(name=fx[0], x=fx[1], y=fx[2], pop=fx[3], cap=p['nation'] in ('PSX', 'SDS'), a3=p['nation'], adm1=False, city=True, k=-1 - i)
         p['places'] = cand
-        if best:
-            x, y = best['x'], best['y']; p['city'], p['citypop'], p['iscap'] = best['name'], best['pop'], bool(best['cap'])
-        else:
-            c = p['geom'].representative_point(); x, y = c.x, c.y; p['city'], p['citypop'], p['iscap'] = p['name'], 0, False
-        # aggancia a una cella di terra della provincia
-        r, c = cell(x, y)
-        if not (prov[r, c] == i and landok[r, c]):
-            b = 1; found = None
-            while b < 60 and not found:
-                rr, cc = np.mgrid[max(0, r - b):min(GH, r + b + 1), c - b:c + b + 1]
-                m = (prov[rr, cc % GW] == i) & landok[rr, cc % GW]
-                if m.any():
-                    d = (rr - r) ** 2 + (cc - c) ** 2; d = np.where(m, d, 1e9); k = np.unravel_index(d.argmin(), d.shape); found = (rr[k], cc[k] % GW)
-                b += 2 if b < 10 else 10
-            if found:
-                x, y = cell_ll(*found)
-        p['center'] = (round(x, 3), round(y, 3))
+        if best: x, y = best['x'], best['y']; p['city'], p['citypop'] = best['name'], best['pop']
+        else: c = p['geom'].representative_point(); x, y = c.x, c.y; p['city'], p['citypop'] = p['name'], 0
+        main = best if best and best['city'] else None
+        p['cities'] = [dict(name=q['name'], pop=q['pop'], pos=(q['x'], q['y']), main=q is main, k=q['k'], urban=ushape.get(q['k'])) for q in sorted([q for q in cand if q['city'] and q is not main] + ([main] if main else []), key=lambda q: (q is not main, -q['pop']))]
+        p['iscap'] = bool(best and best['k'] == capk.get(p['nation'])); p['center'] = (x, y)
+    # ── griglia fine: le città e i centri cadono su celle della propria provincia ──
+    G2 = grid.base(P, [(*c['pos'], c['pop']) for p in P for c in p['cities']], terr)
+    pts, tgt = [], []
+    for i, p in enumerate(P):
+        if not (p['cities'] and p['cities'][0]['main']): pts.append((*p['center'], i, 1e5)); tgt.append((p, None))
+        for c in p['cities']: pts.append((*c['pos'], i, c['pop'] + 1e8 * c['main'])); tgt.append((p, c))
+    for (p, c), q in zip(tgt, grid.pins(G2, pts)):
+        if c: c['pos'] = q
+        if not c or c['main']: p['center'] = q
+    # il centro deve cadere anche sulla griglia marittima a 1/30°
+    for i, p in enumerate(P):
+        r, c = cell(*p['center'])
+        if not landok[r, c] or prov[r, c] != i:
+            if prov[r, c] < 0 or np.count_nonzero(prov[max(0, r - 3):r + 4, max(0, c - 3):c + 4] == prov[r, c]) > 3: prov[r, c] = i; landok[r, c] = True
 
     # ── ponti ──
     bridge_pairs = []
@@ -283,14 +278,6 @@ def build():
     for q in bridge_pairs: adj.setdefault(q, None)
     print('coppie confinanti', len(adj))
 
-    jobs = [(i, j, P[i]['center'], P[j]['center'], None, None) for i, j in adj]
-    ledges = []
-    with ProcessPoolExecutor(initializer=_init) as ex:
-        for q, job in zip(ex.map(land_edge, jobs, chunksize=8), jobs):
-            if q: ledges.append(q)
-            else: adj.pop((job[0], job[1])); print('  senza collegamento terrestre:', P[job[0]]['name'], '–', P[job[1]]['name'])
-    print('archi terrestri', len(ledges))
-
     # ── porti ──
     neports = [(f['geometry']['coordinates'], f['properties'].get('scalerank') or 9) for f in load_ne('ne_10m_ports')]
     coast_sea = seaok & ndi.binary_dilation(landok | bridge_cells, np.ones((3, 3)))
@@ -334,7 +321,22 @@ def build():
             ok = lambda x, y: bool(landok[cell(wrap(x), y)])
             pp[0] = p['center']
             if len(pp) > 1: pp = [tuple(v) for v in simplify_ok(smooth(pp, ok), ok, .022)]
-            p['port'] = dict(pos=(round(pos[0], 4), round(pos[1], 4)), sea=(round(wrap(sx), 4), round(sy, 4)), path=[tuple(v) for v in pp] + [pos])
+            p['port'] = dict(pos=pos, alt=[(q.x, q.y), (q.x - (sx - q.x) * t, q.y - (sy - q.y) * t)], sea=(round(wrap(sx), 4), round(sy, 4)), path=[tuple(v) for v in pp] + [pos])
+    pp = [i for i, p in enumerate(P) if p['port']]
+    for i, q in zip(pp, grid.pins(G2, [(*P[i]['port']['pos'], i, 1, P[i]['port']['alt']) for i in pp])):
+        P[i]['port']['pos'] = q; P[i]['port']['path'][-1] = P[i]['port']['pos']
+    G2['nat'] = np.array([p['nation'] for p in P])
+    grid.heal(G2, [(grid.gcell(*q), p['nation']) for p in P for q in [p['center'], *(c['pos'] for c in p['cities'])]])
+    grid.connect(G2)
+    # ── archi terrestri sulla griglia: passano i fiumi solo ai ponti ──
+    gr = np.clip(((90 - grid.NORTH + (np.arange(grid.NH) + .5) / grid.NRES) * RES).astype(int), 0, GH - 1); gc = ((np.arange(grid.NW) + .5) / grid.NRES * RES).astype(int)
+    grid.save_nav(G2, slope[gr][:, gc])
+    jobs = [(i, j, P[i]['center'], P[j]['center']) for i, j in adj]; ledges = []
+    with ProcessPoolExecutor(2, initializer=grid._load) as ex:
+        for q, job in zip(ex.map(grid.land_edge, jobs, chunksize=16), jobs):
+            if q: ledges.append(q)
+            else: adj.pop((job[0], job[1])); print('  senza collegamento terrestre:', P[job[0]]['name'], '–', P[job[1]]['name'])
+    print('archi terrestri', len(ledges))
     print('province con porto', sum(1 for p in P if p['port']))
 
     # ── nodi marini: campionamento a densità variabile ──
@@ -388,7 +390,7 @@ def build():
         jobs += [(q, nodes[k], ('p', i, int(k)), 3.0 if n_ < 4 else 1.35) for n_, k in enumerate(nn)]
     sedges = []
     got = defaultdict(list)
-    with ProcessPoolExecutor(initializer=_init) as ex:
+    with ProcessPoolExecutor(2, initializer=_init) as ex:
         for k, path in ex.map(sea_path, jobs, chunksize=32):
             if path is None: continue
             if k[0] == 's': sedges.append((int(k[1]), int(k[2]), path))
@@ -428,7 +430,7 @@ def build():
                 nn = np.atleast_2d(nn)
                 cand = sorted(((hav(posn(c[u]), posn(bs[w])), c[u], bs[w]) for u in range(len(c)) for w in np.ravel(nn[u])), key=lambda t: t[0])[:2 + 2 * rnd_]
                 jobs += [(posn(u), posn(w), (u, w), 8 + 4 * rnd_) for _, u, w in cand]
-        with ProcessPoolExecutor(initializer=_init) as ex:
+        with ProcessPoolExecutor(2, initializer=_init) as ex:
             add = [(k[0], k[1], path) for k, path in ex.map(sea_path, jobs, chunksize=4) if path]
         sedges += add
         print('  componenti marine', len(cs), 'da collegare', len(rest) + max(0, len(cas) - 1), 'aggiunti', len(add))
@@ -442,7 +444,7 @@ def build():
         seen.add(k); se2.append((a_, b_, path))
     for i in ports:
         if ('P', i) not in keepc: P[i]['port'] = None
-    pickle.dump(dict(provs=P, cinfo=D['cinfo'], places=places, adj=adj, ledges=ledges, seanodes=nodes, sedges=se2, keep=keepc), open(WORK / 'nav.pkl', 'wb'))
+    pickle.dump(dict(provs=P, cinfo=D['cinfo'], places=places, adj=adj, ledges=ledges, seanodes=nodes, sedges=se2, keep=keepc, grid=G2), open(WORK / 'nav.pkl', 'wb'))
     print('archi marini', len(se2))
 
 

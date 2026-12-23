@@ -1,9 +1,10 @@
 // Guerra aerea: sortite, pattuglie, intercettazione, difesa contraerea, basi e portaerei.
-import { TICKS_PER_HOUR, UNITS, greatCircle, haversineKm, type Army, type ArmyOrder, type LngLat, type ProvinceId, type TargetClass } from '@gd/shared';
+import { TICKS_PER_HOUR, UNITS, greatCircle, haversineKm, type Army, type ArmyOrder, type CityId, type LngLat, type MoveTarget, type NationId, type ProvinceId, type TargetClass } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { airAutonomy, aircraftOn, armyPower, atWar, carrierSlots, effective, friends, hasAirfield, isAlive, isStealth, report, runtime, statOf, unitCount, type ArmyX } from './armies.ts';
 import { BUILDING, ROUND, cover, damageBuildings, destroyArmy, envAt, expectedDamage, hit, logRanged, powerOf, type Power } from './combat.ts';
 import { setRoute } from './movement.ts';
+import { err, type Plan, type Planned } from './orders.ts';
 import { detects } from './vision.ts';
 
 export const REARM = TICKS_PER_HOUR;
@@ -89,6 +90,49 @@ export function inReach(ctx: Ctx, a: Army, pos: LngLat, factor = 1): boolean {
   return haversineKm(b, pos) <= airAutonomy(a) * factor;
 }
 export const inFerryRange = (a: Army, pos: LngLat): boolean => haversineKm(a.pos, pos) <= airAutonomy(a) * FERRY;
+
+/* ── Pianificazione ── */
+export function planAir(ctx: Ctx, a: ArmyX, target: Exclude<MoveTarget, { cityId: CityId }>, attack: boolean): Planned {
+  let pos: LngLat, order: ArmyOrder = { kind: 'move' }, base: Plan['base'], war: NationId | undefined, provinceId: ProvinceId | undefined;
+  if (attack) {
+    if (!canStrike(a)) return err('Questi velivoli non possono attaccare bersagli in superficie: usa Pattuglia.');
+    if ('armyId' in target) {
+      const t = ctx.state.armies[target.armyId];
+      if (!t || !detects(ctx, a.owner, t)) return err('Bersaglio non più visibile.');
+      if (t.airborne) return err('Il bersaglio è in volo: usa Pattuglia per intercettarlo.');
+      if (friends(ctx, a.owner, t.owner)) return err('Non puoi attaccare unità amiche.');
+      if (!atWar(ctx, a.owner, t.owner)) war = t.owner;
+      pos = t.pos; order = { kind: 'strike', targetId: t.id };
+    } else if ('provinceId' in target) {
+      const p = ctx.state.provinces[target.provinceId];
+      if (!p) return err('Provincia sconosciuta.');
+      if (friends(ctx, a.owner, p.owner)) return err('Non puoi attaccare un territorio amico.');
+      if (!atWar(ctx, a.owner, p.owner)) war = p.owner;
+      pos = ctx.world.province(p.id).center; provinceId = p.id; order = { kind: 'strike', provinceId: p.id };
+    } else return err('Seleziona un’armata o una provincia nemica da colpire.');
+    if (!inReach(ctx, a, pos)) return err('Bersaglio fuori dal raggio operativo: trasferisci il reparto in una base più vicina.');
+  } else {
+    if ('armyId' in target) {
+      const c = ctx.state.armies[target.armyId];
+      if (!c || !carrierRoom(ctx, c, a)) return err('Quella unità non può accogliere questi velivoli.');
+      pos = c.pos; base = { carrierId: c.id };
+    } else if ('provinceId' in target) {
+      if (!ctx.state.provinces[target.provinceId]) return err('Provincia sconosciuta.');
+      if (!provinceBase(ctx, a, target.provinceId)) return err('Serve una base aerea o un aeroporto amico. Per operare qui usa Pattuglia o Attacca.');
+      pos = ctx.world.province(target.provinceId).center; base = { provinceId: target.provinceId }; provinceId = target.provinceId;
+    } else { // punto in mare: portaerei nelle vicinanze
+      const b = nearestBase(ctx, a, target.pos, 60);
+      if (!b) return err('Gli aerei possono trasferirsi solo su basi aeree, aeroporti o portaerei amiche.');
+      base = b; pos = b.carrierId ? ctx.state.armies[b.carrierId]!.pos : ctx.world.province(b.provinceId!).center;
+    }
+    if (!inFerryRange(a, pos)) return err('Base troppo lontana: effettua uno scalo intermedio.');
+  }
+  const km = Math.max(0.5, haversineKm(a.pos, pos)), speed = airSpeed(a);
+  return {
+    legs: [{ to: null, edge: null, mode: 'air', points: greatCircle(a.pos, pos), km, speed }], hours: km / speed, km, embarks: false,
+    destination: { pos: [pos[0], pos[1]], ...(provinceId ? { provinceId } : {}) }, order, ...(base ? { base } : {}), ...(war ? { war } : {}),
+  };
+}
 
 /* ── Difesa aerea ── */
 /** Potenza contraerea di un'armata alla distanza data. */

@@ -18,12 +18,12 @@ const BASELINE: Partial<Record<ResourceId, number>> = { food: 0.3, materials: 0.
  * Offerta mondiale desiderata, in rapporto alle entrate monetarie mondiali: ricavata dai consumi di eserciti e cantieri.
  * La geografia decide CHI produce cosa; questo livella QUANTO se ne produce in totale, qualunque sia la mappa.
  */
-const SUPPLY: Partial<Record<ResourceId, number>> = { food: 0.22, materials: 0.47, oil: 0.285, electronics: 0.13, rareEarths: 0.043, manpower: 0.22 };
+const SUPPLY: Partial<Record<ResourceId, number>> = { food: 0.31, materials: 0.47, oil: 0.285, electronics: 0.13, rareEarths: 0.043, manpower: 0.22 };
 /** Numero di province su cui è tarato il gioco. */
 const REFERENCE_PROVINCES = 1286;
 /**
  * Finezza della mappa, 1 = quella di riferimento, 0,5 = province grandi la metà. Riporta alla stessa scala ciò che si conta
- * per provincia: depositi, rivolte, obiettivi di guerra. Le entrate sono invece ripartite, quindi non ne dipendono.
+ * per provincia: depositi, rivolte, obiettivi di guerra. Denaro, uomini e risorse mondiali sono ripartiti, non sommati.
  */
 export const grain = (world: WorldIndex): number => clamp(REFERENCE_PROVINCES / Math.max(1, world.data.provinces.length), 0.35, 1);
 export const nationMoney = (gdp: number): number => Math.max(500, 6.2 * Math.sqrt(Math.max(0, gdp)));
@@ -42,11 +42,11 @@ export function potential(world: WorldIndex, id: ProvinceId): Resources {
       ps.forEach((p, i) => {
         // un territorio diviso in due non deve rendere il doppio: conta anche l'estensione
         const land = clamp(Math.pow(Math.max(1, p.area) / meanArea, 0.35), 0.6, 1.5), towns = 1 + TOWNS * Math.log2(Math.max(1, p.cityIds.length));
-        const scale = RESOURCE_SCALE[p.cityTier]! * DEVELOPMENT[n.tier]! * land * towns;
+        const scale = RESOURCE_SCALE[p.cityTier]! * DEVELOPMENT[n.tier]! * land * towns * grain(world);
         const r = emptyResources();
         for (const k in BASELINE) r[k as ResourceId] += scale * BASELINE[k as ResourceId]!;
         r.money += (money * weight[i]!) / total;
-        r.manpower += 45 + 65 * Math.pow(Math.max(0, p.population) / 1e6, 0.6);
+        r.manpower += 45 * grain(world) + 65 * Math.pow(Math.max(0, p.population) / 1e6, 0.6);
         r[p.resource] += scale * (p.resource === 'money' ? 0.9 : p.resource === 'manpower' ? 0.4 : 1) * (p.isCity ? 1 : RURAL_PRIMARY);
         m!.set(p.id, r);
       });
@@ -54,7 +54,7 @@ export function potential(world: WorldIndex, id: ProvinceId): Resources {
     const total = emptyResources();
     for (const r of m.values()) add(total, r);
     for (const k in SUPPLY) {
-      const f = clamp((SUPPLY[k as ResourceId]! * total.money) / Math.max(1, total[k as ResourceId]), 0.25, 3);
+      const f = clamp((SUPPLY[k as ResourceId]! * total.money) / Math.max(1, total[k as ResourceId]), 0.1, 3);
       for (const r of m.values()) r[k as ResourceId] *= f;
     }
     potentials.set(world, m);

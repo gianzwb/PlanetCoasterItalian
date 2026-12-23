@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { SPEEDS, tickToDay, type ClientMessage, type GameSpeed, type HostMessage, type NewGameOptions } from '@gd/shared';
-import { GameEngine, GameSession, WorldIndex } from '@gd/engine';
+import { GameEngine, GameSession, SCHEMA, WorldIndex } from '@gd/engine';
 import type { WebSocket } from 'ws';
-import { pack, unpack } from './codec.ts';
+import { OLD_SAVE, commandError, pack, queryError, unpack } from './codec.ts';
 import { RateLimiter } from './security.ts';
 import type { SessionInfo, Store } from './storage/types.ts';
 
@@ -45,7 +45,7 @@ export class SessionManager {
     let engine: GameEngine;
     try { engine = GameEngine.create(this.world, options); } catch (e) { throw new SessionError(400, e instanceof Error ? e.message : 'Opzioni non valide.'); }
     const now = Date.now(), id = randomBytes(12).toString('base64url');
-    const info: SessionInfo = { id, name, owner: player, day: 1, tick: 0, createdAt: now, updatedAt: now, players: [{ player, nationId: options.nationId }] };
+    const info: SessionInfo = { schema: SCHEMA, id, name, owner: player, day: 1, tick: 0, createdAt: now, updatedAt: now, players: [{ player, nationId: options.nationId }] };
     await this.store.createSession(info, await pack(engine.save({ id, name, auto: false, savedAt: now })));
     return info;
   }
@@ -79,6 +79,7 @@ export class SessionManager {
     if (this.live.size >= this.cfg.maxLive) throw new SessionError(503, 'Il server è al completo: riprova tra poco.');
     const [info, data] = await Promise.all([this.store.getSession(id), this.store.readSession(id)]);
     if (!info || !data) throw new SessionError(404, 'Partita non trovata.');
+    if (info.schema !== SCHEMA) throw new SessionError(410, OLD_SAVE);
     const save = await unpack(data);
     const l = { info, sockets: new Map(), savedTick: save.state.tick, dirty: false, savedDay: tickToDay(save.state.tick), savedAt: Date.now(), idleSince: Date.now(), saving: null } as unknown as Live;
     l.game = new GameSession({ world: this.world, now: () => Date.now(), send: (m) => this.broadcast(l, m) });
@@ -115,6 +116,8 @@ export class SessionManager {
       try { m = JSON.parse(raw) as ClientMessage; } catch { return say({ t: 'error', message: 'Messaggio non valido.' }); }
       const bad = messageError(m);
       if (bad) return say({ t: 'error', message: bad });
+      if (m.t === 'command') { const e = commandError(m.command); if (e) return say({ t: 'commandResult', id: m.id, result: { ok: false, error: e } }); }
+      if (m.t === 'query') { const e = queryError(m.query); if (e) return say({ t: 'error', message: e }); }
       if (m.t === 'command') l.dirty = true;
       try { l.game.handle(m); } catch (e) { console.error(`[sessione ${id}]`, e); }
       if (m.t === 'save') void this.persist(l);

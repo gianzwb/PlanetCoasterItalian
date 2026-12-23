@@ -1,4 +1,4 @@
-import { UNITS, unitStats, type LngLat, type ProvinceId, type UnitTypeId, type WorldData } from '@gd/shared';
+import { TERRAINS, UNITS, gridCol, gridRow, provinceOfCell, unitStats, type LngLat, type ProvinceId, type Terrain, type UnitTypeId, type WorldData } from '@gd/shared';
 import { createMiniWorld } from '@gd/shared/testing';
 import { GameEngine, editRelation } from '../../src/index.ts';
 import { createArmy, makeStack, type ArmyX } from '../../src/military/armies.ts';
@@ -26,3 +26,16 @@ export function putAtSea(e: GameEngine, owner: string, pos: LngLat, units: [Unit
 export const hp = (a: ArmyX | undefined): number => (a ? a.units.reduce((s, u) => s + u.hp, 0) : 0);
 export const full = (a: ArmyX): number => a.units.reduce((s, u) => s + u.count * unitStats(u.type, u.level).hp, 0);
 export const ok = (r: { ok: boolean; error?: string }): void => { if (!r.ok) throw new Error(`Comando rifiutato: ${r.error}`); };
+/** Cambia il terreno di una provincia (o di tutto il mondo) su griglia, archi e scheda; con `road` false toglie anche le strade. */
+export function paint(w: WorldData, terrain: Terrain, id?: ProvinceId, road = true): WorldData {
+  const g = w.grid, k = TERRAINS.indexOf(terrain) + 1;
+  for (const p of w.provinces) if (!id || p.id === id) p.terrain = terrain;
+  if (g) for (let r = 0; r < g.height; r++) for (let c = 0; c < g.width; c++) {
+    const i = r * g.width + c, x = g.cells[i]!, p = (x & 15) ? provinceOfCell(g, r, c) : -1;
+    if (p >= 0 && (!id || w.provinces[p]!.id === id)) g.cells[i] = (x & (road ? 0xf0 : 0xc0)) | k;
+  }
+  if (!id) for (const e of w.nav.edges) if (e.mode === 'land') { e.terrain = terrain; if (!road) e.road = 0; }
+  return w;
+}
+/** Cella della griglia in un punto. */
+export const cellIndex = (w: WorldData, p: LngLat): number => gridRow(w.grid!, p[1]) * w.grid!.width + gridCol(w.grid!, p[0]);

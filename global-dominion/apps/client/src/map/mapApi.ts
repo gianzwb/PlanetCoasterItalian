@@ -1,9 +1,11 @@
-import type { LngLat, NationId } from '@gd/shared';
+import type { LngLat, NationId, ProvinceId } from '@gd/shared';
 /** Comandi di camera esposti al resto dell'app; MapView li collega alla mappa reale. */
 export interface MapApi {
   flyTo(pos: LngLat, zoom?: number): void;
   fitBounds(b: [number, number, number, number]): void;
   zoomBy(delta: number): void;
+  /** Provincia sotto una coordinata; null in mare o finché la mappa non è pronta. */
+  provinceAt(pos: LngLat): ProvinceId | null;
 }
 /** Finché la mappa non è pronta si ricorda solo l'ultima inquadratura richiesta. */
 let pending: (() => void) | null = null;
@@ -11,6 +13,7 @@ const waiting: MapApi = {
   flyTo: (pos, zoom) => { pending = () => mapApi.flyTo(pos, zoom); },
   fitBounds: (b) => { pending = () => mapApi.fitBounds(b); },
   zoomBy() {},
+  provinceAt: () => null,
 };
 export const mapApi: MapApi = { ...waiting };
 /** Uso interno di MapView: esegue l'inquadratura in attesa, dopo aver collegato i comandi reali. */

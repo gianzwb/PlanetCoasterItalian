@@ -40,8 +40,12 @@ function brightenInfantry(img: HTMLImageElement, m: SpriteMeta): CanvasImageSour
 export function drawSprite(g: CanvasRenderingContext2D, type: UnitTypeId, heading: number, x: number, y: number, size: number): boolean {
   const origin = meta?.units[type];
   if (!sheet || !meta || !origin) return false;
-  const dir = Math.round((((heading % 360) + 360) % 360) / 45) % 8;
-  g.drawImage(sheet, (origin[0] + dir) * meta.cell, origin[1] * meta.cell, meta.cell, meta.cell, x - size / 2, y - size / 2, size, size);
+  const h = ((heading % 360) + 360) % 360, near = Math.round(h / 45), dir = near % 8;
+  // l'atlante ha 8 direzioni: lo scarto (al più 22,5°) si ottiene ruotando, così le virate sono continue
+  const rest = UNITS[type].category === 'infantry' ? 0 : ((h - near * 45) * Math.PI) / 180;
+  g.save(); g.translate(x, y); if (rest) g.rotate(rest * 0.85);
+  g.drawImage(sheet, (origin[0] + dir) * meta.cell, origin[1] * meta.cell, meta.cell, meta.cell, -size / 2, -size / 2, size, size);
+  g.restore();
   return true;
 }
 

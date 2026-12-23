@@ -396,6 +396,7 @@ class MapController {
       m.fitBounds([[cx - half, s], [cx + half, n]], { padding: { top: 70, bottom: 80, left: wide ? 60 : 20, right: wide ? 60 : 20 }, maxZoom: 6, duration: 1200 });
     };
     mapApi.zoomBy = (d) => { m.zoomTo(m.getZoom() + d, { duration: 260 }); };
+    mapApi.provinceAt = ([lng, lat]) => { const i = this.locate?.at(lng, lat) ?? -1; return i < 0 ? null : this.world.provinces[i]!.id; };
     replayCamera();
   }
   private nearest(p: LngLat): [number, number] { const c = this.map.getCenter().lng; return [p[0] + 360 * Math.round((c - p[0]) / 360), p[1]]; }

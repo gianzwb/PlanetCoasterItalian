@@ -13,7 +13,7 @@ import { useUi } from '../lib/ui.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { Btn, Flag, cx } from '../components/kit.tsx';
 
-const MODE = { move: { icon: 'move', text: 'Tocca la destinazione' }, attack: { icon: 'attack', text: 'Tocca il bersaglio: armata o provincia' }, patrol: { icon: 'patrol', text: 'Tocca la zona da pattugliare' } } as const;
+const MODE = { move: { icon: 'move', text: 'Tocca la destinazione' }, attack: { icon: 'attack', text: 'Tocca il bersaglio: armata, città o provincia' }, patrol: { icon: 'patrol', text: 'Tocca la zona da pattugliare' }, group: { icon: 'merge', text: 'Tocca l’armata a cui unirsi' }, route: { icon: 'route', text: 'Tocca la mappa per aggiungere tappe' } } as const;
 /** Fascia della modalità ordine, con i dati del percorso in anteprima. */
 export function OrderBanner() {
   const { mode, preview, start } = useGame(useShallow((s) => ({ mode: s.mapMode, preview: s.preview, start: s.startDate })));
@@ -80,7 +80,7 @@ export function Toasts() {
   const toasts = useGame((s) => s.toasts), layout = useLayout(), sheet = layout === 'sheet', full = useUi((s) => s.sheetFull);
   return <div aria-live="polite" className={cx('pointer-events-none flex flex-col gap-1.5', sheet ? 'w-full' : 'w-80')}>{visible(toasts, sheet && full ? 1 : layout === 'desktop' ? 3 : 2).map((t) => <ToastItem key={t.id} t={t} compact={sheet} />)}</div>;
 }
-export function goCapital(): void { const s = useGame.getState(), c = s.me && s.provinceById[s.me.capitalProvinceId]; if (c) { focusOn(c.center, 5.5); s.selectProvince(c.id); } }
+export function goCapital(): void { const s = useGame.getState(), c = s.me && s.provinceById[s.me.capitalProvinceId]; if (!c) return; focusOn(c.center, 5.5); const city = c.cityIds.find((id) => s.cityById[id]?.isCapital) ?? c.cityIds[0]; if (city) s.selectCity(city); else s.selectProvince(c.id); }
 /** Zoom e ritorno alla capitale. */
 export function MapControls() {
   const cap = useGame((s) => !!s.me);

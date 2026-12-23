@@ -2,13 +2,14 @@ import type * as GeoJSON from 'geojson';
 import { useEffect, useRef } from 'react';
 import { AttributionControl, Map as MlMap, addProtocol, setWorkerUrl, type GeoJSONSource, type MapMouseEvent } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { relationKey, type LngLat, type NationId, type ProvinceId, type WorldData } from '@gd/shared';
+import { relationKey, type BuildingId, type CityId, type LngLat, type NationId, type ProvinceId, type WorldData } from '@gd/shared';
 import { audio } from '../audio/index.ts';
 import { handleMapClick, handleMapHover, type MapHit } from '../game/interaction.ts';
 import { useGame, type GameStore } from '../game/store.ts';
 import { attachUnitLayer, type UnitLayer } from './units/index.ts';
 import { Fog } from './fog.ts';
-import { ProvinceLocator, cityFC, decode, navRoads, outline, provinceLabelFC, smooth, type Geometry, type Topology } from './geometry.ts';
+import { CityLocator, cityFC } from './cityLayer.ts';
+import { ProvinceLocator, decode, navRoads, outline, provinceLabelFC, smooth, type Geometry, type Topology } from './geometry.ts';
 import { addImages } from './images.ts';
 import { bindHighlight, detachCamera, emitMenuNationPick, mapApi, replayCamera } from './mapApi.ts';
 import { CLOSE_PROTOCOL, EMPTY, FOG_LAYER, TILE_PROTOCOL, GEO_EXT, WORLD_BASE, buildStyle } from './style.ts';
@@ -99,6 +100,10 @@ class MapController {
   private geom: Geometry | null = null;
   private locate: ProvinceLocator | null = null;
   private fog: Fog | null = null;
+  private cities: CityLocator;
+  private cityIndex: Record<CityId, number>;
+  private hoveredCity = -1;
+  private pickedCity = -1;
   private index: Record<ProvinceId, number>;
   private colors: Record<NationId, string>;
   private owners: NationId[];
@@ -115,6 +120,7 @@ class MapController {
   constructor(private el: HTMLElement, private world: WorldData) {
     registerTiles();
     this.index = Object.fromEntries(world.provinces.map((p) => [p.id, p.index]));
+    this.cities = new CityLocator(world); this.cityIndex = Object.fromEntries(world.cities.map((c) => [c.id, c.index]));
     this.colors = Object.fromEntries(world.nations.map((n) => [n.id, n.color]));
     this.owners = world.provinces.map((p) => p.nationId);
     const dense = (devicePixelRatio || 1) >= 2 && el.clientWidth < 900;
@@ -154,7 +160,7 @@ class MapController {
     const m = this.map;
     try {
       addImages(m);
-      this.src('cities').setData(cityFC(this.world));
+      this.src('cities').setData(cityFC(this.world, this.cities));
       this.src('provlab').setData(provinceLabelFC(this.world));
       this.src('nav').setData(navRoads(this.world));
       this.src('ports').setData(this.portFC());
@@ -247,8 +253,9 @@ class MapController {
       if (!p || s.phase !== p.phase || s.playerNationId !== p.playerNationId) { this.painted = []; }
       this.paint(s);
     }
-    if (!p || s.provinces !== p.provinces || s.phase !== p.phase) this.buildings(s);
+    if (!p || s.provinces !== p.provinces || s.cities !== p.cities || s.phase !== p.phase) this.buildings(s);
     if (!p || s.selectedProvinceId !== p.selectedProvinceId) this.paintSelection(s);
+    if (!p || s.selectedCityId !== p.selectedCityId) this.paintCity(s);
     if (!p || s.nations !== p.nations || s.phase !== p.phase) this.nationLabels(s);
     if (this.fog && (!p || s.vision !== p.vision || s.provinces !== p.provinces || s.phase !== p.phase || s.coalitions !== p.coalitions)) {
       const on = s.phase === 'playing' && s.playerNationId !== null;
@@ -308,10 +315,13 @@ class MapController {
   private warSig = '';
   private buildings(s: GameStore): void {
     const f: GeoJSON.Feature[] = [];
-    if (s.phase === 'playing') for (const p of this.world.provinces) {
-      const b = s.provinces[p.id]?.buildings; if (!b) continue;
-      const ids = (['industry', 'army_base', 'air_base', 'naval_base', 'recruiting_office', 'research_lab', 'hospital', 'bunker'] as const).filter((k) => (b[k] ?? 0) > 0);
-      ids.forEach((k, i) => f.push({ type: 'Feature', properties: { icon: `b-${k}`, off: [(i - (ids.length - 1) / 2) * 19, 45] }, geometry: { type: 'Point', coordinates: p.center } }));
+    const add = (b: Partial<Record<BuildingId, number>> | undefined, pos: LngLat, dy: number, kinds: readonly BuildingId[]) => {
+      const ids = b ? kinds.filter((k) => (b[k] ?? 0) > 0) : [];
+      ids.forEach((k, i) => f.push({ type: 'Feature', properties: { icon: `b-${k}`, off: [(i - (ids.length - 1) / 2) * 19, dy] }, geometry: { type: 'Point', coordinates: pos } }));
+    };
+    if (s.phase === 'playing') {
+      for (const c of this.world.cities) add(s.cities[c.id]?.buildings, c.pos, 45, ['army_base', 'air_base', 'naval_base', 'recruiting_office', 'research_lab', 'hospital']);
+      for (const p of this.world.provinces) add(s.provinces[p.id]?.buildings, p.center, p.isCity ? 65 : 30, ['industry', 'bunker']);
     }
     const key = JSON.stringify(f.map((x) => [x.properties, (x.geometry as GeoJSON.Point).coordinates]));
     if (key !== this.bldKey) { this.bldKey = key; this.src('buildings').setData({ type: 'FeatureCollection', features: f }); }
@@ -340,15 +350,16 @@ class MapController {
 
   /* ── ingressi ── */
   private hit(e: MapMouseEvent): MapHit {
-    const ll = e.lngLat.wrap(); const pos: LngLat = [ll.lng, ll.lat];
-    let i = this.locate?.at(ll.lng, ll.lat) ?? -1;
-    if (i < 0) { // città costiere e isole minuscole: tolleranza sull'icona
-      const { x, y } = e.point; const f = this.map.queryRenderedFeatures([[x - 11, y - 11], [x + 11, y + 11]], { layers: ['cities'] })[0];
-      if (f?.id !== undefined) i = Number(f.id);
-    }
-    const o = e.originalEvent;
-    return { pos, provinceId: i < 0 ? null : this.world.provinces[i]!.id, armyIds: this.units?.hitTest(e.point.x, e.point.y) ?? [], additive: o.shiftKey || o.ctrlKey || o.metaKey };
+    const ll = e.lngLat.wrap(), pos: LngLat = [ll.lng, ll.lat], o = e.originalEvent, { x, y } = e.point;
+    const city = this.world.cities[this.cities.at(this.map, x, y, this.touch(o))];
+    const i = this.locate?.at(ll.lng, ll.lat) ?? -1;
+    return {
+      pos, point: [o.clientX, o.clientY], cityId: city?.id ?? null,
+      provinceId: i >= 0 ? this.world.provinces[i]!.id : city?.provinceId ?? null, // città costiere e isole minuscole
+      armyIds: this.units?.hitTest(x, y) ?? [], additive: o.shiftKey || o.ctrlKey || o.metaKey,
+    };
   }
+  private touch(o: MouseEvent): boolean { const t = (o as PointerEvent).pointerType; return t ? t === 'touch' : !matchMedia('(pointer: fine)').matches; }
   private bindInput(): void {
     const m = this.map, fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
     m.on('click', (e) => {
@@ -363,14 +374,15 @@ class MapController {
         this.frame = requestAnimationFrame(() => {
           this.frame = 0;
           if (this.dead || m.isMoving()) return;
-          const s = useGame.getState();
-          const ll = e.lngLat.wrap(); this.hover(this.locate!.at(ll.lng, ll.lat));
-          if (s.phase === 'playing' && s.mapMode !== 'select') void handleMapHover(this.hit(e));
-          const over = s.phase === 'playing' && s.mapMode === 'select' && (this.units?.hitTest(e.point.x, e.point.y).length ?? 0) > 0;
-          m.getCanvas().style.cursor = s.mapMode !== 'select' ? 'crosshair' : over || this.hovered >= 0 ? 'pointer' : '';
+          const s = useGame.getState(), h = this.hit(e), select = s.mapMode === 'select', army = select && h.armyIds.length > 0;
+          this.hoverCity(army || h.cityId === null ? -1 : this.cityIndex[h.cityId]!);
+          this.hover(army || h.cityId !== null || h.provinceId === null ? -1 : this.index[h.provinceId]!);
+          if (s.phase === 'playing') void handleMapHover(h);
+          m.getCanvas().style.cursor = s.phase === 'playing' && !select ? 'crosshair' : army || h.cityId !== null || h.provinceId !== null ? 'pointer' : '';
         });
       });
-      m.on('mouseout', () => { this.hover(-1); void handleMapHover(null); });
+      const leave = (): void => { this.hover(-1); this.hoverCity(-1); void handleMapHover(null); };
+      m.on('mouseout', leave); m.on('movestart', leave);
     }
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -387,6 +399,18 @@ class MapController {
     if (this.hovered >= 0) this.map.setFeatureState({ source: 'prov', id: this.hovered }, { h: 0 });
     this.hovered = i;
     if (i >= 0) this.map.setFeatureState({ source: 'prov', id: i }, { h: 1 });
+  }
+  private hoverCity(i: number): void {
+    if (i === this.hoveredCity) return;
+    if (this.hoveredCity >= 0) this.map.setFeatureState({ source: 'cities', id: this.hoveredCity }, { h: 0 });
+    this.hoveredCity = i;
+    if (i >= 0) this.map.setFeatureState({ source: 'cities', id: i }, { h: 1 });
+  }
+  private paintCity(s: GameStore): void {
+    const i = s.selectedCityId === null ? -1 : this.cityIndex[s.selectedCityId] ?? -1;
+    if (this.pickedCity >= 0) this.map.setFeatureState({ source: 'cities', id: this.pickedCity }, { sel: 0 });
+    this.pickedCity = i;
+    if (i >= 0) this.map.setFeatureState({ source: 'cities', id: i }, { sel: 1 });
   }
   private bindApi(): void {
     const m = this.map;

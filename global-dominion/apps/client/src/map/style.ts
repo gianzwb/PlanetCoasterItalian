@@ -112,9 +112,15 @@ export function buildStyle(tileSize: number): StyleSpecification {
     { id: 'prov-name', type: 'symbol', source: 'provlab', minzoom: 5, filter: ['>=', ['*', ['get', 'a'], ['^', 2, ['zoom']]], 13000] as unknown as FilterSpecification,
       layout: { 'text-field': ['get', 'name'], 'text-font': ['gd-medium'], 'text-size': z(5, 9.5, 7, 13, 9, 18), 'text-letter-spacing': .16, 'text-max-width': 8, 'text-padding': 6 },
       paint: { 'text-color': '#fff6e2', 'text-halo-color': 'rgba(13,18,22,.9)', 'text-halo-width': 1.4, 'text-halo-blur': .4, 'text-opacity': z(5, 0, 5.7, .8, 7, .95) } },
+    // alone della città sotto il puntatore e anello di quella scelta
+    { id: 'city-ring', type: 'circle', source: 'cities', filter: ['>=', ['zoom'], ['get', 'z']] as unknown as FilterSpecification, paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 2.5, ['+', 4.5, ['*', .62, ['get', 'r']]], 7, ['+', 6, ['*', 1.15, ['get', 'r']]], 10, ['+', 7, ['*', 1.5, ['get', 'r']]]] as unknown as E,
+      'circle-color': '#ffd98a', 'circle-opacity': ['+', ['*', .22, fs('sel', 0)], ['*', .16, fs('h', 0)]] as unknown as E,
+      'circle-stroke-color': ['case', ['==', fs('sel', 0), 1], '#ffc24d', '#fff6df'] as unknown as E, 'circle-stroke-width': ['case', ['==', fs('sel', 0), 1], 2.6, 1.6] as unknown as E,
+      'circle-stroke-opacity': ['max', fs('sel', 0), ['*', .85, fs('h', 0)]] as unknown as E } },
     { id: 'cities', type: 'symbol', source: 'cities', filter: ['>=', ['zoom'], ['get', 'z']] as unknown as FilterSpecification,
       layout: { 'icon-image': ['get', 'icon'], 'icon-size': z(2.5, .62, 4.5, .85, 7, 1.15, 10, 1.5), 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['get', 'o'] } },
-    { id: 'city-name', type: 'symbol', source: 'cities', minzoom: 3, filter: ['>=', ['zoom'], ['+', ['get', 'z'], .4]] as unknown as FilterSpecification,
+    { id: 'city-name', type: 'symbol', source: 'cities', minzoom: 3, filter: ['>=', ['zoom'], ['+', ['get', 'z'], .3]] as unknown as FilterSpecification,
       layout: { 'text-field': ['get', 'name'], 'text-font': ['match', ['get', 'cap'], 1, ['literal', ['gd-bold']], ['literal', ['gd-medium']]] as unknown as E,
         'text-size': ['interpolate', ['linear'], ['zoom'], 3, ['+', 9.5, ['*', .7, ['get', 't']]], 6, ['+', 11.5, ['*', 1.3, ['get', 't']]], 9, ['+', 14, ['*', 2, ['get', 't']]]] as unknown as E,
         'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': .74, 'text-justify': 'auto', 'text-padding': 2, 'symbol-sort-key': ['get', 'o'] },

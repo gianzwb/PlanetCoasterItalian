@@ -119,22 +119,6 @@ export function navRoads(w: WorldData): GeoJSON.FeatureCollection {
     })),
   };
 }
-export function cityFC(w: WorldData): GeoJSON.FeatureCollection {
-  const tier = Object.fromEntries(w.nations.map((n) => [n.id, n.tier]));
-  return {
-    type: 'FeatureCollection',
-    features: w.provinces.map((p) => ({
-      type: 'Feature', id: p.index,
-      properties: {
-        name: p.cityName, prov: p.name, t: p.cityTier, cap: p.isCapital ? 1 : 0, icon: p.isCapital ? 'city-cap' : `city-${p.cityTier}`,
-        // livello di zoom da cui compare
-        z: p.isCapital ? [0, 2.6, 2.6, 3.6, 3.6, 4.6][tier[p.nationId]!] : [6, 5, 4.3, 3.6][p.cityTier],
-        o: p.isCapital ? 0 : 10 - p.cityTier * 2 - Math.min(1, p.population / 1e8),
-      },
-      geometry: { type: 'Point', coordinates: p.center },
-    })),
-  };
-}
 export function provinceLabelFC(w: WorldData): GeoJSON.FeatureCollection {
   return {
     type: 'FeatureCollection',

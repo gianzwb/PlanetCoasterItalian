@@ -12,7 +12,7 @@ import { CityLocator, cityFC } from './cityLayer.ts';
 import { ProvinceLocator, decode, navRoads, outline, provinceLabelFC, smooth, type Geometry, type Topology } from './geometry.ts';
 import { addImages } from './images.ts';
 import { bindHighlight, detachCamera, emitMenuNationPick, mapApi, replayCamera } from './mapApi.ts';
-import { strategicPaint } from './strategic.ts';
+import { mix, strategicPaint } from './strategic.ts';
 import { BASE_LOOK, CLOSE_PROTOCOL, EMPTY, FOG_LAYER, TILE_PROTOCOL, GEO_EXT, WORLD_BASE, buildStyle } from './style.ts';
 import './map.css';
 
@@ -169,7 +169,7 @@ class MapController {
       if (this.dead) return;
       this.useGeometry(g);
       this.fog = new Fog(m, g, this.el.clientWidth < 700);
-      m.addSource('fog', this.fog.source()); m.addLayer(FOG_LAYER, 'coast');
+      m.addSource('fog', this.fog.source()); m.addLayer(FOG_LAYER, 'coast'); if (this.look) this.applyLook();
       this.units = attachUnitLayer(m, this.el);
       this.off.push(useGame.subscribe((s, p) => this.sync(s, p)));
       bindHighlight((id) => { this.highlight = id; this.paintHighlight(); });
@@ -298,7 +298,7 @@ class MapController {
     const free = strategic ? s.strategicColors.uncontrolled : '';
     if (this.look !== strategic || this.freeColor !== free) {
       this.freeColor = free; m.setPaintProperty('free', 'fill-color', free || '#888888');
-      if (this.look !== strategic) { this.look = strategic; for (const [layer, prop, political, tactical] of BASE_LOOK) m.setPaintProperty(layer, prop as never, (strategic ? tactical : political) as never); }
+      if (this.look !== strategic) { this.look = strategic; this.applyLook(); }
     }
     const friends = playing ? this.friends(s) : new Set<NationId>();
     const foes = new Set<NationId>();
@@ -306,8 +306,10 @@ class MapController {
     const sig = `${[...friends].sort()}|${[...foes].sort()}`;
     if (!changed && sig === this.warSig) return;
     this.warSig = sig;
+    // in strategica molti vicini hanno la stessa tinta: l'alone più chiaro tiene leggibili i confini nazionali
+    const edge = (c: string) => (strategic ? mix(c, '#ffffff', .3) : c);
     g.topo.sides.forEach(([a, b], i) => {
-      const l = this.owners[a]!, r = b < 0 ? null : this.owners[b]!, cl = tint[a]!, cr = b < 0 ? '#000000' : tint[b]!;
+      const l = this.owners[a]!, r = b < 0 ? null : this.owners[b]!, cl = edge(tint[a]!), cr = b < 0 ? '#000000' : edge(tint[b]!);
       const nation = r !== null && l !== r;
       const war = nation && ((friends.has(l) && foes.has(r)) || (friends.has(r) && foes.has(l)));
       const own = (o: NationId | null) => o !== null && friends.has(o);
@@ -320,6 +322,7 @@ class MapController {
     });
   }
   private look = false;
+  private applyLook(): void { for (const [layer, prop, political, tactical] of BASE_LOOK) if (this.map.getLayer(layer)) this.map.setPaintProperty(layer, prop as never, (this.look ? tactical : political) as never); }
   private freeColor = '';
   private warSig = '';
   private buildings(s: GameStore): void {

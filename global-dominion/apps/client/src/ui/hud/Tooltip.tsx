@@ -4,7 +4,7 @@ import { TICKS_PER_HOUR, UNITS, type ArmyView } from '@gd/shared';
 import { useGame, type HoverTarget } from '../../game/store.ts';
 import { CITY_TIER, TERRAIN, compact, duration, pct, plural } from '../lib/format.ts';
 import { attitudeOf, type Attitude } from '../lib/hooks.ts';
-import { PHASE, orderText, placeOf, routeText } from '../lib/orders.ts';
+import { PHASE, loitering, orderText, placeOf, routeText } from '../lib/orders.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { Flag, cx } from '../components/kit.tsx';
 import { AttitudeTag } from '../panels/shared.tsx';
@@ -67,7 +67,7 @@ function Army({ id }: { id: string }) {
   if (a.intel === 'stale') return <><Head icon="eyeOff" name="Ultimo avvistamento" tone="text-dim" tag={agoText(now - a.seenTick)} /><Owner id={a.owner} /><Dim>{a.leadUnit ? UNITS[a.leadUnit].name : 'Contatto radar'}{a.size ? `, circa ${plural(a.size, 'unità', 'unità')}` : ''}</Dim><div className="text-amber2">Dato non aggiornato</div></>;
   const icon: IconName = a.domain === 'air' ? 'airport' : a.domain === 'sea' ? 'ship' : 'army';
   if (a.owner !== me) return <><Head icon={icon} name={a.intel === 'full' ? a.name : 'Contatto radar'} tone="text-dim" tag="" /><Owner id={a.owner} />{a.intel === 'full' ? <><Dim>{units(a)}</Dim><Dim>Efficienza {pct(a.hp * 100)}</Dim></> : <Dim>{a.size ? `Circa ${plural(a.size, 'unità', 'unità')}, composizione` : 'Composizione'} sconosciuta</Dim>}{a.inBattle && <div className="text-hostile2">In combattimento</div>}</>;
-  const left = a.motion ? (a.motion.arrivalTick - now) / TICKS_PER_HOUR : 0;
+  const left = a.motion && !loitering(a) ? (a.motion.arrivalTick - now) / TICKS_PER_HOUR : 0;
   return <><Head icon={icon} name={a.name} tone="text-good" tag={plural(a.size, 'unità', 'unità')} /><Dim>{units(a)}</Dim>
     <div className={cx('mt-0.5', a.inBattle && 'text-hostile2')}>{a.inBattle ? 'In combattimento' : a.order.kind === 'idle' && !a.route && !a.motion ? `Ferma${where ? `, ${where}` : ''}` : order}{left > 0 && <span className="num text-dim">, arrivo tra {duration(left)}</span>}</div>
     {a.route && <div className={a.route.status === 'blocked' ? 'text-hostile2' : 'text-dim'}>{routeText(a.route)}{a.route.status === 'paused' ? ', in pausa' : a.route.status === 'blocked' ? `, bloccata: ${a.route.reason ?? 'nessun percorso'}` : ''}</div>}

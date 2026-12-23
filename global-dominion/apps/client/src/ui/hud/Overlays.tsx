@@ -26,7 +26,7 @@ export function OrderBanner() {
     <div role="status" data-testid="order-banner" className={cx('plate a-fade pointer-events-auto mx-auto flex max-w-full items-center gap-2.5 border-t-2 pl-3', mode === 'attack' ? 'border-t-hostile' : 'border-t-amber')}>
       <Icon name={m.icon} size={20} className={mode === 'attack' ? 'text-hostile2' : 'text-amber2'} />
       <div className="min-w-0 py-1.5"><div className="cond text-[1.1rem] font-semibold leading-tight">{m.text}</div>
-        {preview && (preview.ok ? <><div className="num truncate text-[0.98rem] leading-tight text-dim"><span className="text-text">{num(preview.km)} km</span> · {duration(preview.hours)} · arrivo {preview.hours < 24 ? clock(start, preview.arrivalTick) : stamp(start, preview.arrivalTick)}{preview.embarks && ' · per mare'}</div>{preview.fuel && <FuelLine fuel={preview.fuel} />}{preview.warning && <div className="max-w-96 leading-tight text-amber2">{preview.warning}</div>}</> : <div className="max-w-96 leading-tight text-hostile2">{preview.error ?? 'Destinazione non raggiungibile'}</div>)}
+        {preview && !preview.confirm && (preview.ok ? <><div className="num truncate text-[0.98rem] leading-tight text-dim"><span className="text-text">{num(preview.km)} km</span> · {duration(preview.hours)} · arrivo {preview.hours < 24 ? clock(start, preview.arrivalTick) : stamp(start, preview.arrivalTick)}{preview.embarks && ' · per mare'}</div>{preview.fuel && <FuelLine fuel={preview.fuel} />}{preview.warning && <div className="max-w-96 leading-tight text-amber2">{preview.warning}</div>}</> : <div className="max-w-96 leading-tight text-hostile2">{preview.error ?? 'Destinazione non raggiungibile'}</div>)}
         {mode === 'group' && <GroupHere />}
       </div>
       <button type="button" data-testid="order-cancel" className="cond ml-1 flex min-h-11 flex-none items-center gap-1 self-stretch border-l border-line px-3 text-[1.02rem] font-semibold text-dim hover:text-text" onClick={() => { useGame.getState().setMapMode('select'); }}><Icon name="close" size={16} />Annulla</button>
@@ -89,7 +89,7 @@ function ToastItem({ t, compact }: { t: Toast; compact: boolean }) {
         <Icon name={ICON[t.severity]} size={17} className={cx('mt-px', INK[t.severity])} />
         <span className="min-w-0"><span className={cx('block font-medium leading-snug', compact && 'line-clamp-2')}>{t.title}</span>{t.body && !compact && <span className="mt-0.5 line-clamp-2 block leading-snug text-dim">{t.body}</span>}</span>
       </button>
-      <button type="button" aria-label="Chiudi notifica" onClick={() => dismiss(t.id)} className="grid size-9 flex-none place-items-center text-faint hover:text-text"><Icon name="close" size={14} /></button>
+      <button type="button" aria-label="Chiudi notifica" onClick={() => dismiss(t.id)} className="grid size-9 flex-none place-items-center text-faint hover:text-text pointer-coarse:size-11"><Icon name="close" size={14} /></button>
     </div>
   );
 }

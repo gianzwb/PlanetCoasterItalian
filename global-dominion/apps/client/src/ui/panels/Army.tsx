@@ -7,7 +7,7 @@ import { focusOn } from '../lib/camera.ts';
 import { LEVEL, STANCE, TARGET, clock, dec1, num, pct, plural, stamp } from '../lib/format.ts';
 import { attitudeOf, useAttitude, useLayout, useMyArmies } from '../lib/hooks.ts';
 import { unitLevelOf } from '../lib/rules.ts';
-import { onGround, orderText, placeOf, pointLabel, routeText } from '../lib/orders.ts';
+import { loitering, onGround, orderText, placeOf, pointLabel, routeText } from '../lib/orders.ts';
 import { ask } from '../lib/ui.ts';
 import { CategorySymbol, Icon, type IconName } from '../components/Icon.tsx';
 import { Bar, Btn, Cost, Flag, H, IconBtn, NationTag, Row, Segmented, Stepper, UnitImg, cx } from '../components/kit.tsx';
@@ -100,7 +100,7 @@ function Own({ list }: { list: ArmyView[] }) {
   return (
     <Panel label={one ? `armata ${a.id}` : 'selezione multipla'} side="right" sheet="peek" peek="17rem" accent={color} lead={<Flag iso2={iso} w={32} />} onClose={() => useGame.getState().clearSelection()} bodyClass="pb-3"
       title={name !== null ? <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) void cmd({ type: 'renameArmy', armyId: a.id, name: name.trim() }); setName(null); }}><input autoFocus className="field min-h-8! font-cond text-lg" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setName(null)} aria-label="Nuovo nome" /></form> : one ? a.name : `${list.length} armate selezionate`}
-      sub={name === null && (one ? <span><span className={st.tone}>{st.text}</span>{a.motion ? <> · arrivo {a.motion.arrivalTick - tick < 720 ? clock(start, a.motion.arrivalTick) : stamp(start, a.motion.arrivalTick)}</> : place ? ` · ${place}` : a.domain === 'sea' ? ' · in mare aperto' : ''}</span> : `${plural(size, 'unità', 'unità')} in totale`)}
+      sub={name === null && (one ? <span><span className={st.tone}>{st.text}</span>{a.motion && !loitering(a) ? <> · arrivo {a.motion.arrivalTick - tick < 720 ? clock(start, a.motion.arrivalTick) : stamp(start, a.motion.arrivalTick)}</> : place ? ` · ${place}` : a.domain === 'sea' ? ' · in mare aperto' : ''}</span> : `${plural(size, 'unità', 'unità')} in totale`)}
       actions={one && <>{name === null && <IconBtn icon="rename" label="Rinomina" size={17} onClick={() => setName(a.name)} />}<IconBtn icon="target" label="Centra sulla mappa" onClick={() => focusOn(a.pos, 6)} /></>}
       tabs={<Orders list={list} split={split} onSplit={() => setSplit(!split)} />}>
       {one ? (split ? <Split a={a} done={() => setSplit(false)} /> : <>

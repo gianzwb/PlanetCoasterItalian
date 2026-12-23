@@ -17,7 +17,7 @@ export function produceBlock(me: NationState | null, st: ProvinceStatic, p: Prov
   const u = UNITS[t];
   if ((u.coastalOnly || u.domain === 'sea') && !hasPort(st, city)) return 'Serve un porto';
   if (!unitLevelOf(me, t)) return 'Da ricercare';
-  for (const b of BUILDING_IDS) { const need = u.requires[b] ?? 0; if ((c.buildings[b] ?? 0) < need) return `Serve ${BUILDINGS[b].name.toLowerCase()} ${LEVEL[need]}`; }
+  for (const b of BUILDING_IDS) { const need = u.requires[b] ?? 0; if ((c.buildings[b] ?? 0) < need) return `Serve ${BUILDINGS[b].name.toLowerCase()}\u00a0${LEVEL[need]}`; }
   if (st.nationId !== p.owner && p.morale < 30) return 'Popolazione ostile (morale sotto 30%)';
   return null;
 }

@@ -45,7 +45,7 @@ function Overview({ st, p, mine, goBuild }: { st: ProvinceStatic; p: ProvinceVie
     {p.visible && <Row label="Morale"><span className="flex items-center gap-2"><Bar value={p.morale / 100} tone="auto" className="w-24" label="Morale" />{pct(p.morale)}</span></Row>}
     <Row label="Punti vittoria"><span className="inline-flex items-center gap-1"><Icon name="star" size={14} className="text-amber" />{st.victoryPoints}</span></Row>
     <Row label="Risorsa principale"><span className="inline-flex items-center gap-1.5 font-sans font-medium"><ResIcon r={st.resource} size={16} />{RESOURCE[st.resource].name}</span></Row>
-    <Row label="Centro amministrativo"><span className="font-sans font-medium">{st.cityName}</span></Row>
+    <Row label={st.cityIds.length ? 'Centro amministrativo' : 'Località principale'}><span className="font-sans font-medium">{st.cityName}</span></Row>
     {st.strategic && <Row label="Posizione strategica"><span className="font-sans font-medium">{st.strategic}</span></Row>}
     {mine && p.morale < 35 && <p className="mt-2 border-l-2 border-hostile bg-hostile/10 px-2 py-1.5 leading-snug text-hostile2">Morale basso: la produzione cala e può scoppiare una rivolta. Lascia una guarnigione.</p>}
     <H>{st.cityIds.length ? `Città (${st.cityIds.length})` : 'Città'}</H>

@@ -21,7 +21,9 @@ export const pointLabel = (s: Names, p: RoutePoint): string => pointName(s, p).n
 export const PHASE: Record<AirPhase, string> = { ready: 'Pronto', refuelling: 'Rifornimento', preparing: 'Preparazione', takeoff: 'Decollo', cruise: 'In crociera', station: 'In zona', approach: 'Avvicinamento', landing: 'Atterraggio' };
 export const onGround = (p: AirPhase): boolean => p === 'ready' || p === 'refuelling' || p === 'preparing';
 /** Tick mancanti alla fine della fase, se ha una scadenza nota. */
-export const phaseLeft = (a: ArmyView, now: number): number | null => (!a.air ? null : a.air.phase === 'refuelling' || a.air.phase === 'preparing' ? Math.max(0, a.air.readyTick - now) : a.motion ? Math.max(0, a.motion.arrivalTick - now) : null);
+/** In circuito d'attesa l'arrivo è solo la virata successiva: non va mostrato come una scadenza. */
+export const loitering = (a: ArmyView): boolean => a.air?.phase === 'station';
+export const phaseLeft = (a: ArmyView, now: number): number | null => (!a.air ? null : a.air.phase === 'refuelling' || a.air.phase === 'preparing' ? Math.max(0, a.air.readyTick - now) : a.motion && !loitering(a) ? Math.max(0, a.motion.arrivalTick - now) : null);
 /** Scheda di volo del reparto: la comanda il velivolo più limitato. */
 export function flightSpec(a: ArmyView): (AirSpec & { radius: number }) | null {
   let out: (AirSpec & { radius: number }) | null = null;

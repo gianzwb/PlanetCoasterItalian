@@ -30,7 +30,8 @@ export type HoverTarget = { kind: 'city'; id: CityId; x: number; y: number } | {
 export type PanelId =
   | 'diplomacy' | 'market' | 'cities' | 'city' | 'routes' | 'research' | 'more' | 'army' | 'units' | 'province' | 'nation' | 'news' | 'coalition' | 'saves' | 'settings' | 'events' | 'ranking' | 'help';
 export interface Toast { id: number; severity: GameEvent['severity']; title: string; body?: string; pos?: LngLat }
-export type PathPreview = PathInfo & { attack: boolean };
+/** `confirm`: ordine trattenuto in attesa di conferma (avviso in `warning` o guerra in `willDeclareWarOn`). */
+export type PathPreview = PathInfo & { attack: boolean; confirm?: boolean };
 
 export interface GameStore {
   phase: Phase;

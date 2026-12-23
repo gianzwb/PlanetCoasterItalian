@@ -17,13 +17,16 @@ export function nationClasses(s: GameStore): Map<NationId, StrategicClass> {
   return out;
 }
 
-/** Colore di ogni provincia in modalità strategica. Territorio mai osservato: 'unknown'; se è di un nemico dichiarato resta riconoscibile, più scuro. */
+/** Quanto un territorio mai osservato scende dal colore del suo rapporto verso 'unknown'. */
+export const UNSEEN_SHADE = .45;
+
+/** Colore di ogni provincia in modalità strategica: quello del rapporto col giocatore, scurito dove non si è mai osservato. */
 export function strategicPaint(s: GameStore, w: WorldData, owners: readonly NationId[], national: Record<NationId, string>): string[] {
-  const cls = nationClasses(s), c: StrategicColors = s.strategicColors, own = c.ownNational ? national[s.playerNationId ?? ''] ?? c.own : c.own, dark = mix(c.enemy, c.unknown, .5);
+  const cls = nationClasses(s), c: StrategicColors = s.strategicColors, own = c.ownNational ? national[s.playerNationId ?? ''] ?? c.own : c.own;
+  const full = { own, ally: c.ally, neutral: c.neutral, enemy: c.enemy, unknown: c.unknown, uncontrolled: c.uncontrolled };
+  const dark = Object.fromEntries(Object.entries(full).map(([k, v]) => [k, mix(v, c.unknown, UNSEEN_SHADE)])) as typeof full;
   return w.provinces.map((p) => {
-    const k = cls.get(owners[p.index]!) ?? 'uncontrolled', unseen = (s.provinces[p.id]?.seenTick ?? -1) < 0;
-    if (k === 'own') return own;
-    if (k === 'enemy') return unseen ? dark : c.enemy;
-    return k !== 'ally' && unseen ? c.unknown : c[k];
+    const k = cls.get(owners[p.index]!) ?? 'unknown', unseen = (s.provinces[p.id]?.seenTick ?? -1) < 0;
+    return k === 'own' || !unseen ? full[k] : dark[k];
   });
 }

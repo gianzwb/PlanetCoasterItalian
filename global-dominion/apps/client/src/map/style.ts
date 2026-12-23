@@ -31,9 +31,10 @@ export const FOG_LAYER: LayerSpecification = { id: 'fog', type: 'raster', source
 const TINT = ['interpolate', ['linear'], ['zoom'], 1.5, .46, 3.5, .36, 5, .27, 6.5, .18, 8, .12];
 /** Proprietà che distinguono le due modalità: [strato, proprietà, politica, strategica]. In quella strategica la pittura si smorza e la tinta prevale, il rilievo resta. */
 export const BASE_LOOK: [string, string, unknown, unknown][] = [
-  ['tint', 'fill-opacity', TINT, ['interpolate', ['linear'], ['zoom'], 1.5, .74, 4, .68, 6, .58, 8, .46]],
+  ['tint', 'fill-opacity', TINT, ['interpolate', ['linear'], ['zoom'], 1.5, .86, 4, .8, 6, .68, 8, .52]],
   ['free', 'fill-opacity', 0, ['interpolate', ['linear'], ['zoom'], 1.5, .7, 6, .55, 8, .4]],
-  ...['base', 'detail', 'close'].flatMap((l): [string, string, unknown, unknown][] => [[l, 'raster-saturation', 0, -.4], [l, 'raster-contrast', 0, -.12]]),
+  ['fog', 'raster-opacity', 1, .5], // il mai osservato è già scurito dalla tinta
+  ...['base', 'detail', 'close'].flatMap((l): [string, string, unknown, unknown][] => [[l, 'raster-saturation', 0, -.15], [l, 'raster-contrast', 0, -.1]]),
 ];
 
 export function buildStyle(tileSize: number): StyleSpecification {
@@ -90,9 +91,9 @@ export function buildStyle(tileSize: number): StyleSpecification {
     { id: 'coast', type: 'line', source: 'borders', filter: ['==', ['get', 'c'], 1], layout: { 'line-join': 'round' }, paint: { 'line-color': '#0f1c23', 'line-width': z(2, .5, 5, 1, 8, 1.8), 'line-opacity': z(2, .4, 5, .75) } },
     { id: 'coast-light', type: 'line', source: 'borders', minzoom: 5.4, filter: ['==', ['get', 'c'], 1], layout: { 'line-join': 'round' }, paint: { 'line-color': '#a8d0cd', 'line-width': z(5.4, 1, 8, 3.2, 10, 6), 'line-offset': z(5.4, 1, 8, 2.8, 10, 4.6), 'line-blur': z(5.4, .8, 10, 5), 'line-opacity': z(5.4, 0, 6.6, .38) } },
     { id: 'pborder-case', type: 'line', source: 'borders', minzoom: 3.4, filter: ['==', ['get', 'c'], 0], layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': '#f6edd6', 'line-width': z(3.6, 1.2, 5, 2.4, 7, 3.4, 9, 4.6), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.6, 0, 4.6, ['*', .2, ['-', 1, fs('k', 0)]], 6, ['*', .34, ['-', 1, fs('k', 0)]], 9, ['*', .4, ['-', 1, fs('k', 0)]]] as unknown as E } },
+      paint: { 'line-color': '#f6edd6', 'line-width': z(3.6, 1.2, 5, 2.6, 7, 3.8, 9, 5), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.6, 0, 4.6, ['*', .2, ['-', 1, fs('k', 0)]], 6, ['*', .26, ['-', 1, fs('k', 0)]], 9, ['*', .32, ['-', 1, fs('k', 0)]]] as unknown as E } },
     { id: 'pborder', type: 'line', source: 'borders', minzoom: 3.2, filter: ['==', ['get', 'c'], 0], layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': '#12140f', 'line-width': z(3.2, .4, 4.5, .85, 6, 1.2, 9, 1.9), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.2, 0, 4, ['*', .7, ['-', 1, fs('k', 0)]], 6, ['*', .9, ['-', 1, fs('k', 0)]]] as unknown as E } },
+      paint: { 'line-color': '#12140f', 'line-width': z(3.2, .45, 4.5, .95, 6, 1.5, 9, 2.2), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.2, 0, 4, ['*', .7, ['-', 1, fs('k', 0)]], 6, ['*', .9, ['-', 1, fs('k', 0)]]] as unknown as E } },
     ...([['l', -1], ['r', 1]] as const).map(([side, sg]): LayerSpecification => ({
       id: `glow-${side}`, type: 'line', source: 'glow', layout: { 'line-join': 'round' },
       paint: { 'line-color': ['to-color', fs(side, '#000000')] as unknown as E,

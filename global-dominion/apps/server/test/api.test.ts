@@ -121,12 +121,15 @@ for (const b of backends) describe.skipIf(b.name === 'postgres' && !pgReady)(`se
 });
 
 describe('continuità', () => {
-  it('volo in corso: il riavvio del server non cambia l’evoluzione della partita', async () => {
+  it('volo e rotta in corso: il riavvio del server non cambia l’evoluzione della partita', async () => {
     const e = GameEngine.create(world, { nationId: 'AAA', difficulty: 'normal', seed: 9 });
     e.state.relations[relationKey('AAA', 'BBB')] = { war: true, treaties: [], opinion: -80, sinceTick: 0 };
     const wing = spawnUnit(e.ctx, 'AAA', 'AAA-02', 'multirole', 1, 3)!;
     expect(e.dispatch('AAA', { type: 'attack', armyIds: [wing.id], target: { provinceId: 'BBB-02' } })).toEqual({ ok: true });
-    e.step(30); expect(e.state.armies[wing.id]!.airborne).toBe(true);
+    const men = spawnUnit(e.ctx, 'AAA', 'AAA-01', 'mbt', 1, 2)!, stops = ['AAA-02', 'AAA-03', 'AAA-01'].map((id) => ({ pos: world.provinces.find((p) => p.id === id)!.center }));
+    expect(e.dispatch('AAA', { type: 'setRoute', armyIds: [men.id], points: stops, loop: true, name: 'Ronda' })).toEqual({ ok: true });
+    expect(e.dispatch('AAA', { type: 'saveRoute', name: 'Ronda', points: stops, loop: true })).toEqual({ ok: true });
+    e.step(30); expect(e.state.armies[wing.id]!.airborne).toBe(true); expect(e.state.armies[men.id]!.movement).not.toBeNull();
     const dir = mkdtempSync(join(tmpdir(), 'gd-volo-')), open = () => new SqliteStore(join(dir, 'gd.sqlite'));
     let srv = await boot(open());
     try {
@@ -135,7 +138,7 @@ describe('continuità', () => {
       await store.createSession(info, await pack(e.save({ id: 'volo', name: 'Volo', auto: false, savedAt: 1 })));
       for (let round = 0; round < 2; round++) { // due riavvii, entrambi con il reparto in missione
         const c = await join1(api, 'volo'), first = await c.until('view', (m) => m.view.full), from = first.view.tick;
-        expect(world.cities.filter((x) => x.provinceId.startsWith('AAA')).every((x) => first.view.cities!.some((y) => y.id === x.id))).toBe(true); expect(first.view.savedRoutes).toEqual([]);
+        expect(world.cities.filter((x) => x.provinceId.startsWith('AAA')).every((x) => first.view.cities!.some((y) => y.id === x.id))).toBe(true); expect(first.view.savedRoutes).toHaveLength(1); expect(first.view.armies.find((a) => a.id === men.id)!.route).toMatchObject({ name: 'Ronda', loop: true, status: 'active' });
         expect(first.view.armies.find((a) => a.id === wing.id)!.air).not.toBeNull();
         c.send({ t: 'speed', speed: 0.5 }); expect((await c.until('view', (m) => m.speed === 0.5)).view.tick).toBeGreaterThanOrEqual(from);
         c.send({ t: 'speed', speed: 8 }); await c.until('view', (m) => m.view.tick >= from + 12);

@@ -21,7 +21,7 @@ describe('province e città', () => {
     const one = await realWorld(), two: WorldData = structuredClone({ ...one, grid: undefined }), by = new Map(two.nations.map((n) => [n.id, n]));
     two.provinces = []; for (const n of two.nations) n.provinceIds = [];
     for (const p of one.provinces) { // la città resta con parte del territorio, il resto diventa rurale
-      const town: ProvinceStatic = { ...p, area: p.area / 2, population: p.population * 0.75 }, land: ProvinceStatic = { ...p, id: `${p.id}R`, area: p.area / 2, population: p.population * 0.25, isCity: false, isCapital: false, cityTier: 0, cityIds: [] };
+      const town: ProvinceStatic = { ...p, area: p.area / 2, population: p.population * 0.75 }, land: ProvinceStatic = { ...p, id: `${p.id}R`, area: p.area / 2, population: p.population * 0.25, isCity: false, isCapital: false, cityTier: 0, cityIds: [], resource: p.resource === 'money' ? 'food' : p.resource };
       two.provinces.push(town, land); by.get(p.nationId)!.provinceIds.push(town.id, land.id);
     }
     const a = new WorldIndex(one), b = new WorldIndex(two), all = (w: WorldIndex) => sum(w, w.data.provinces.map((p) => p.id)), x = all(a), y = all(b);

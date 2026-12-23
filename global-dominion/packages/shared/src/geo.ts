@@ -59,3 +59,13 @@ export function greatCircle(a: LngLat, b: LngLat, stepKm = 150): LngLat[] {
   out.push(b);
   return out;
 }
+/** Come alongLine, ma con una velocità (km/h) per ogni segmento: posizione dopo `hours` ore. */
+export function alongTimed(points: readonly LngLat[], speeds: readonly number[], hours: number): { pos: LngLat; heading: number; index: number } {
+  let left = hours;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!, b = points[i]!, v = Math.max(0.1, speeds[i - 1] ?? speeds[speeds.length - 1] ?? 1), h = haversineKm(a, b) / v;
+    if (left <= h || i === points.length - 1) return { pos: h === 0 ? b : lerpLngLat(a, b, Math.min(1, left / h)), heading: bearing(a, b), index: i - 1 };
+    left -= h;
+  }
+  return { pos: points[0] ?? [0, 0], heading: 0, index: 0 };
+}

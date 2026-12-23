@@ -1,6 +1,6 @@
 import { RESOURCE_IDS, type NationId, type ProvinceId } from '@gd/shared';
 import type { Ctx, EngineSystem } from '../core/context.ts';
-import { captureProvince, emptyResources } from '../core/helpers.ts';
+import { buildingLevel, captureProvince, emptyResources } from '../core/helpers.ts';
 import { moraleShift } from './diplomacy.ts';
 import { foesOf, bundleText, clamp, isHuman, memory, notify, ownedProvinces } from './memory.ts';
 import { Names } from './text.ts';
@@ -27,7 +27,7 @@ export function nationalMorale(ctx: Ctx, n: NationId): number {
 }
 export function moraleTarget(ctx: Ctx, id: ProvinceId, national: number, garrison: boolean): number {
   const p = ctx.state.provinces[id]!, st = ctx.world.province(id), b = p.buildings;
-  let t = BASE_MORALE + national + (id === ctx.state.nations[p.owner]!.capitalProvinceId ? 7 : 0) + 2 * (b.hospital ?? 0) + (b.infrastructure ?? 0) - 15 * p.buildingDamage;
+  let t = BASE_MORALE + national + (id === ctx.state.nations[p.owner]!.capitalProvinceId ? 7 : 0) + 2 * buildingLevel(ctx, id, 'hospital') + (b.infrastructure ?? 0) - 15 * p.buildingDamage;
   if (st.nationId !== p.owner) {
     const held = p.capturedTick < 0 ? 99 : (ctx.state.tick - p.capturedTick) / 720;
     t -= 34 * (1 - Math.min(0.85, held / 30));
@@ -66,7 +66,7 @@ export function uprisings(ctx: Ctx): void {
     } else {
       p.buildingDamage = Math.min(1, p.buildingDamage + 0.12);
       if (p.construction) p.construction.endTick += 180;
-      if (p.production) p.production.endTick += 180;
+      for (const c of st.cityIds) { const x = s.cities[c]!; x.damage = Math.min(1, x.damage + 0.12); if (x.construction) x.construction.endTick += 180; if (x.production) x.production.endTick += 180; }
       p.morale = Math.min(100, p.morale + (guard ? 14 : 8));
     }
     notify(ctx, [owner, st.nationId], {

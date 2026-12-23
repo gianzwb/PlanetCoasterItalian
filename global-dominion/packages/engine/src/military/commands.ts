@@ -47,11 +47,11 @@ export const militaryCommands: CommandHandlers = {
     if (a.domain === 'land') return fail('Solo aerei, elicotteri e navi possono pattugliare.');
     if (a.domain === 'sea') {
       const r = order(ctx, a, { pos: c.pos }, false);
-      if (r.ok) a.order = { kind: 'patrol', center: a.movement ? [...a.movement.destination.pos] : [a.pos[0], a.pos[1]] };
+      if (r.ok) a.order = { kind: 'patrol', center: a.movement ? [...a.movement.destination.pos] : [a.pos[0], a.pos[1]], radiusKm: c.radiusKm ?? 60 };
       return r;
     }
     if (!inReach(ctx, a, c.pos)) return fail('Zona fuori dal raggio operativo dalla base.');
-    fly(ctx, a, c.pos, { kind: 'patrol', center: [c.pos[0], c.pos[1]] });
+    fly(ctx, a, c.pos, { kind: 'patrol', center: [c.pos[0], c.pos[1]], radiusKm: c.radiusKm ?? 60 });
     return OK;
   }),
   stop: (ctx, n, c) => each(ctx, n, c.armyIds, (a) => {

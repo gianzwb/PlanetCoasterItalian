@@ -1,6 +1,6 @@
-import { STARTING_TECHS, TECHS, UNITS, unitTechId, type BuildingId, type TechId, type UnitTypeId } from '@gd/shared';
+import { BUILDINGS, STARTING_TECHS, TECHS, UNITS, unitTechId, type BuildingId, type TechId, type UnitTypeId } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
-import { editRelation } from '../core/helpers.ts';
+import { buildingLevel, editRelation } from '../core/helpers.ts';
 import { potential, refreshBudgets, refreshCapacity, refreshModifiers } from './economy.ts';
 import { BLOCS, PAIRS, PROGRAMS, personalityOf } from './geopolitics.ts';
 import { initMarket } from './market.ts';
@@ -32,7 +32,8 @@ function initTechs(ctx: Ctx, n: string, tier: number): void {
 /** Edifici di partenza coerenti con rango della città, costa, aeroporto e fascia della nazione. */
 function initBuildings(ctx: Ctx, n: string, tier: number): void {
   const s = ctx.state, st = ctx.world.nation(n), cities = st.provinceIds.map((id) => ctx.world.province(id)).filter((p) => p.isCity).sort((a, b) => Number(b.isCapital) - Number(a.isCapital) || b.cityTier - a.cityTier || b.population - a.population);
-  const set = (id: string, b: BuildingId, l: number) => { const e = s.provinces[id]!.buildings; e[b] = Math.max(e[b] ?? 0, l); };
+  // gli edifici territoriali vanno alla provincia, quelli urbani alla sua città principale
+  const set = (id: string, b: BuildingId, l: number) => { const e = BUILDINGS[b].site === 'province' ? s.provinces[id]!.buildings : s.cities[ctx.world.province(id).cityIds[0]!]!.buildings; e[b] = Math.max(e[b] ?? 0, l); };
   const strong = tier <= 2;
   let air = 0, naval = 0;
   cities.forEach((p, i) => {
@@ -49,7 +50,7 @@ function initBuildings(ctx: Ctx, n: string, tier: number): void {
   });
   // chi ha portaerei di partenza deve avere un cantiere in grado di mantenerle
   if (PROGRAMS.carrier!.includes(n)) {
-    const port = cities.find((p) => s.provinces[p.id]!.buildings.naval_base);
+    const port = cities.find((p) => buildingLevel(ctx, p.id, 'naval_base'));
     if (port) set(port.id, 'naval_base', Math.max(3, UNITS.carrier.requires.naval_base ?? 1));
   }
 }

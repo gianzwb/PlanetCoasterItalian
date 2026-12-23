@@ -4,7 +4,8 @@ export const TICKS_PER_HOUR = 60 / TICK_MINUTES; // 30
 export const TICKS_PER_DAY = TICKS_PER_HOUR * 24; // 720
 /** A 1x: 2 tick/s → 1 giorno di gioco = 6 minuti reali (45 s a 8x). */
 export const TICKS_PER_SECOND_1X = 2;
-export const SPEEDS = [0, 1, 2, 4, 8] as const;
+/** 0,5x: passo tattico, per seguire voli e battaglie. */
+export const SPEEDS = [0, 0.5, 1, 2, 4, 8] as const;
 export type GameSpeed = (typeof SPEEDS)[number];
 /** Data d'inizio della campagna (UTC). */
 export const DEFAULT_START_DATE = Date.UTC(2027, 0, 1, 6, 0, 0);

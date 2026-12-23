@@ -87,7 +87,7 @@ function viewOf(ctx: Ctx, a: ArmyX, level: 1 | 2, own: boolean): ArmyView {
     units: full ? a.units : [], leadUnit: full ? leadUnit(a) : null, size: full ? unitCount(a) : 0, hp: full ? Math.round(condition(a) * 100) / 100 : 1,
     pos: pt(a.pos), heading: Math.round(a.heading), provinceId: a.provinceId, embarked: a.embarked, airborne: a.airborne,
     stance: own ? a.stance : 'fire_at_will', order: own ? a.order : { kind: a.movement ? 'move' : 'idle' }, inBattle: fighting,
-    range: full ? maxRange(a) : 0, autonomy: full && a.domain === 'air' ? airAutonomy(a) : 0, base: own ? a.base : null, motion: motionOf(ctx, a, own),
+    range: full ? maxRange(a) : 0, autonomy: full && a.domain === 'air' ? airAutonomy(a) : 0, seenTick: ctx.state.tick, route: own ? a.route : null, air: own ? a.air : null, rangeLeftKm: 0, sight: 0, radar: 0, base: own ? a.base : null, motion: motionOf(ctx, a, own),
   };
 }
 

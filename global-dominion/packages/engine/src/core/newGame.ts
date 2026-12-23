@@ -1,10 +1,10 @@
 import {
-  DEFAULT_START_DATE, STARTING_TECHS, TRADABLE_IDS, type Doctrine, type GameState, type NationState, type NationStatic, type NewGameOptions, type ProvinceState, type TradableId,
+  DEFAULT_START_DATE, STARTING_TECHS, TRADABLE_IDS, type CityState, type Doctrine, type GameState, type NationState, type NationStatic, type NewGameOptions, type ProvinceState, type TradableId,
 } from '@gd/shared';
 import type { WorldIndex } from './worldIndex.ts';
 import { emptyResources } from './helpers.ts';
 
-export const SCHEMA = 1;
+export const SCHEMA = 2;
 const EASTERN = new Set(['RUS', 'CHN', 'BLR', 'PRK', 'IRN', 'SYR', 'KAZ', 'UZB', 'TKM', 'KGZ', 'TJK', 'ARM', 'AZE', 'MNG', 'VNM', 'LAO', 'CUB', 'VEN', 'NIC', 'IND', 'PAK', 'BGD', 'MMR', 'ETH', 'ERI', 'DZA', 'LBY', 'AGO', 'SDN', 'UKR', 'SRB', 'GEO', 'MDA']);
 const doctrineOf = (n: NationStatic): Doctrine => (EASTERN.has(n.id) ? 'eastern' : n.continent === 'europe' || n.continent === 'africa' ? 'european' : 'western');
 
@@ -27,14 +27,16 @@ export function createState(world: WorldIndex, o: NewGameOptions): GameState {
   for (const p of world.data.provinces) {
     totalVp += p.victoryPoints;
     provinces[p.id] = {
-      id: p.id, owner: p.nationId, morale: 75, buildings: {}, buildingDamage: 0, construction: null, production: null, queue: [], capturedTick: -1,
+      id: p.id, owner: p.nationId, morale: 75, buildings: {}, buildingDamage: 0, construction: null, capturedTick: -1,
     };
   }
+  const cities: Record<string, CityState> = {};
+  for (const c of world.data.cities) cities[c.id] = { id: c.id, provinceId: c.provinceId, buildings: {}, damage: 0, construction: null, production: null, queue: [] };
   const per = <T,>(f: () => T) => Object.fromEntries(TRADABLE_IDS.map((k) => [k, f()])) as Record<TradableId, T>;
   return {
     schema: SCHEMA, seed, rng: seed || 1, tick: 0, startDate: DEFAULT_START_DATE,
     settings: { difficulty: o.difficulty, victoryGoal: Math.round(totalVp * 0.35) },
-    playerNationId: o.nationId, humanNations: [o.nationId], nations, provinces, armies: {}, battles: {},
+    playerNationId: o.nationId, humanNations: [o.nationId], nations, provinces, cities, armies: {}, savedRoutes: {}, intel: { [o.nationId]: { sightings: {}, seen: {} } }, battles: {},
     market: { prices: per(() => 1), history: per(() => []), stock: per(() => 0) },
     relations: {}, coalitions: {}, proposals: {}, tradeDeals: {}, messages: [], news: [], events: [], ai: {}, outcome: null, nextId: 1,
   };

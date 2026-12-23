@@ -8,6 +8,8 @@ interface Spec {
   name: string; cat: UnitCategory; dom: Domain; cls: TargetClass; desc: string;
   cost: ResourceBundle; upkeep: ResourceBundle; h: number; req: UnitTypeDef['requires'];
   models: Models[]; hp: number; atk: Dmg; def: Dmg;
+  /** Volo: `speed` è la crociera; max km/h, range = percorrenza / raggio operativo, petrolio per ora, minuti di rifornimento e preparazione, raggio di virata km. */
+  fly?: { max: number; range: number; oil: number; refuel: number; prep: number; turn: number };
   speed: number; range?: number; sight: number; radar?: number; autonomy: number;
   /** Livello da cui l'unità è furtiva / rileva le unità furtive. */
   stealthFrom?: number; detectFrom?: number;
@@ -154,7 +156,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 3000, materials: 1150, oil: 450, electronics: 350, manpower: 140 }, upkeep: { money: 88, food: 6, oil: 45 }, h: 17, req: { air_base: 1 },
     models: [['AH-1W SuperCobra', 'A129 Mangusta', 'Mi-24V'], ['AH-64D Apache Longbow', 'EC665 Tigre', 'Mi-28N'], ['AH-64E Guardian', 'AW249 Fenice', 'Ka-52M']],
     hp: 19, atk: { soft: 3.2, armor: 8.6, heli: 3, plane: 0.4, ship: 2, building: 1.5 }, def: { soft: 1.2, armor: 1.8, heli: 3, plane: 0.8 },
-    speed: 270, sight: 80, autonomy: 420, carrierCapable: true,
+    speed: 230, fly: { max: 295, range: 2.6, oil: 4, refuel: 45, prep: 20, turn: 3 }, sight: 80, autonomy: 420, carrierCapable: true,
   },
   gunship_heli: {
     name: 'Elicottero cannoniera', cat: 'helicopter', dom: 'air', cls: 'heli',
@@ -162,7 +164,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 2450, materials: 1000, oil: 400, electronics: 220, manpower: 150 }, upkeep: { money: 70, food: 6, oil: 40 }, h: 14, req: { air_base: 1 },
     models: [['UH-1Y Venom', 'SA 342 Gazelle', 'Mi-8AMTSh'], ['MH-60L DAP', 'H145M', 'Mi-171Sh'], ['MH-60M DAP', 'AW149', 'Mi-35M']],
     hp: 18, atk: { soft: 8, armor: 2.8, heli: 2.2, plane: 0.3, ship: 1.2, building: 1.8 }, def: { soft: 1.4, armor: 1, heli: 2.4, plane: 0.7 },
-    speed: 255, sight: 80, autonomy: 430, carrierCapable: true,
+    speed: 240, fly: { max: 310, range: 2.6, oil: 4, refuel: 45, prep: 20, turn: 3 }, sight: 80, autonomy: 430, carrierCapable: true,
   },
   asw_heli: {
     name: 'Elicottero antisom', cat: 'helicopter', dom: 'air', cls: 'heli',
@@ -170,7 +172,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 2600, materials: 1000, oil: 380, electronics: 380, manpower: 130 }, upkeep: { money: 74, food: 6, oil: 38 }, h: 15, req: { air_base: 1 },
     models: [['SH-2G Seasprite', 'Lynx HAS.3', 'Ka-25'], ['SH-60B Seahawk', 'AW101 Merlin', 'Ka-27PL'], ['MH-60R Seahawk', 'NH90 NFH', 'Ka-27M']],
     hp: 17, atk: { soft: 0.8, armor: 0.6, heli: 0.6, ship: 3.2, sub: 12 }, def: { soft: 0.6, armor: 0.4, heli: 0.8, plane: 0.3, sub: 4 },
-    speed: 250, sight: 110, radar: 130, autonomy: 480, detectFrom: 1, carrierCapable: true,
+    speed: 230, fly: { max: 290, range: 2.8, oil: 4, refuel: 45, prep: 20, turn: 3 }, sight: 110, radar: 130, autonomy: 480, detectFrom: 1, carrierCapable: true,
   },
   /* ───── Aerei ───── */
   fighter: {
@@ -179,7 +181,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 3800, materials: 1250, oil: 600, electronics: 600, rareEarths: 60, manpower: 100 }, upkeep: { money: 120, food: 5, oil: 60 }, h: 20, req: { air_base: 2 },
     models: [['F-15A Eagle', 'Tornado ADV', 'MiG-29A'], ['F-15C Eagle', 'Typhoon Tranche 1', 'Su-27SM'], ['F-15C Golden Eagle', 'Typhoon Tranche 3A', 'Su-35S'], ['F-15EX Eagle II', 'Typhoon Tranche 5', 'MiG-31BM']],
     hp: 23, atk: { soft: 0.9, armor: 0.6, heli: 9, plane: 10, ship: 0.8, building: 0.8 }, def: { soft: 0.6, armor: 0.4, heli: 7, plane: 9 },
-    speed: 950, sight: 110, radar: 220, autonomy: 1100,
+    speed: 820, fly: { max: 2100, range: 2.5, oil: 12, refuel: 60, prep: 30, turn: 14 }, sight: 110, radar: 220, autonomy: 1100,
   },
   multirole: {
     name: 'Caccia multiruolo', cat: 'aircraft', dom: 'air', cls: 'plane',
@@ -187,7 +189,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 3600, materials: 1200, oil: 550, electronics: 500, rareEarths: 40, manpower: 100 }, upkeep: { money: 110, food: 5, oil: 55 }, h: 19, req: { air_base: 1 },
     models: [['F-16C Fighting Falcon', 'Mirage 2000-5', 'MiG-29M'], ['F/A-18E Super Hornet', 'JAS 39C Gripen', 'Su-30MK'], ['F-16V Viper', 'Rafale F3R', 'Su-30SM'], ['F/A-18E Block III', 'JAS 39E Gripen', 'MiG-35']],
     hp: 21, atk: { soft: 4.2, armor: 4.6, heli: 6, plane: 6, ship: 4.4, building: 3.5 }, def: { soft: 0.8, armor: 0.8, heli: 5, plane: 5.8, ship: 1 },
-    speed: 900, sight: 100, radar: 180, autonomy: 950, carrierCapable: true,
+    speed: 800, fly: { max: 1900, range: 2.6, oil: 12, refuel: 60, prep: 35, turn: 14 }, sight: 100, radar: 180, autonomy: 950, carrierCapable: true,
   },
   stealth_fighter: {
     name: 'Caccia stealth', cat: 'aircraft', dom: 'air', cls: 'plane',
@@ -195,7 +197,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 6200, materials: 1700, oil: 700, electronics: 1500, rareEarths: 350, manpower: 100 }, upkeep: { money: 210, food: 5, oil: 65 }, h: 32, req: { air_base: 3 },
     models: [['F-35A Lightning II', 'F-35A Lightning II', 'J-20A'], ['F-22A Raptor', 'F-35B Lightning II', 'Su-57'], ['F-47 NGAD', 'GCAP Tempest', 'Su-57M']],
     hp: 25, atk: { soft: 4.4, armor: 5.6, heli: 9, plane: 11, ship: 4.6, building: 5 }, def: { soft: 0.8, armor: 0.8, heli: 8, plane: 9.5, ship: 1 },
-    speed: 950, sight: 120, radar: 260, autonomy: 1100, stealthFrom: 1, detectFrom: 2, carrierCapable: true,
+    speed: 850, fly: { max: 1950, range: 2.5, oil: 14, refuel: 75, prep: 40, turn: 14 }, sight: 120, radar: 260, autonomy: 1100, stealthFrom: 1, detectFrom: 2, carrierCapable: true,
   },
   attack_aircraft: {
     name: 'Aereo da attacco al suolo', cat: 'aircraft', dom: 'air', cls: 'plane',
@@ -203,7 +205,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 3400, materials: 1350, oil: 550, electronics: 300, manpower: 100 }, upkeep: { money: 100, food: 5, oil: 55 }, h: 18, req: { air_base: 2 },
     models: [['A-10A Thunderbolt II', 'AMX', 'Su-25'], ['AV-8B Harrier II Plus', 'Tornado IDS', 'Su-25SM'], ['A-10C Thunderbolt II', 'Tornado GR4', 'Su-34']],
     hp: 27, atk: { soft: 7.2, armor: 9, heli: 1.5, plane: 0.6, ship: 3, building: 3.5 }, def: { soft: 1.2, armor: 1.4, heli: 1.4, plane: 1.4 },
-    speed: 700, sight: 90, autonomy: 800,
+    speed: 560, fly: { max: 710, range: 2.6, oil: 10, refuel: 60, prep: 30, turn: 9 }, sight: 90, autonomy: 800,
   },
   maritime_patrol: {
     name: 'Pattugliatore marittimo', cat: 'aircraft', dom: 'air', cls: 'plane',
@@ -211,7 +213,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 3700, materials: 1200, oil: 650, electronics: 650, manpower: 130 }, upkeep: { money: 112, food: 6, oil: 60 }, h: 20, req: { air_base: 2 },
     models: [['P-3C Orion', 'Atlantic 1', 'Il-38'], ['P-3C AIP', 'P-72A', 'Tu-142MK'], ['P-8A Poseidon', 'Atlantique 2 Std 6', 'Il-38N']],
     hp: 26, atk: { soft: 1, armor: 0.8, ship: 7.5, sub: 11, building: 1 }, def: { soft: 0.4, armor: 0.3, heli: 0.4, plane: 0.6, ship: 1.5, sub: 4 },
-    speed: 720, sight: 180, radar: 280, autonomy: 2400, detectFrom: 1,
+    speed: 640, fly: { max: 820, range: 3.1, oil: 14, refuel: 90, prep: 45, turn: 14 }, sight: 180, radar: 280, autonomy: 2400, detectFrom: 1,
   },
   strategic_bomber: {
     name: 'Bombardiere strategico', cat: 'aircraft', dom: 'air', cls: 'plane',
@@ -219,7 +221,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 6600, materials: 2250, oil: 1400, electronics: 800, rareEarths: 120, manpower: 180 }, upkeep: { money: 240, food: 8, oil: 130 }, h: 36, req: { air_base: 3 },
     models: [['B-52H Stratofortress', 'Vulcan B.2', 'Tu-95MS'], ['B-1B Lancer', 'Mirage IVP', 'Tu-22M3'], ['B-52J Stratofortress', 'A400M Taurus', 'Tu-160M']],
     hp: 36, atk: { soft: 10, armor: 6.5, ship: 4, building: 15 }, def: { soft: 0.4, armor: 0.4, heli: 0.6, plane: 1.8 },
-    speed: 850, sight: 90, radar: 150, autonomy: 4500,
+    speed: 780, fly: { max: 980, range: 2.6, oil: 30, refuel: 150, prep: 75, turn: 24 }, sight: 90, radar: 150, autonomy: 4500,
   },
   stealth_bomber: {
     name: 'Bombardiere stealth', cat: 'aircraft', dom: 'air', cls: 'plane',
@@ -227,7 +229,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 9550, materials: 2650, oil: 1300, electronics: 2600, rareEarths: 700, manpower: 140 }, upkeep: { money: 380, food: 8, oil: 120 }, h: 48, req: { air_base: 4 },
     models: [['F-117A Nighthawk', 'nEUROn', 'S-70 Okhotnik'], ['B-2A Spirit', 'Taranis', 'H-20'], ['B-21 Raider', 'FCAS NGF', 'PAK DA']],
     hp: 32, atk: { soft: 10, armor: 9, ship: 5, building: 18 }, def: { soft: 0.4, armor: 0.4, heli: 0.5, plane: 1.4 },
-    speed: 880, sight: 100, radar: 150, autonomy: 4200, stealthFrom: 1,
+    speed: 780, fly: { max: 950, range: 2.6, oil: 32, refuel: 180, prep: 90, turn: 24 }, sight: 100, radar: 150, autonomy: 4200, stealthFrom: 1,
   },
   awacs: {
     name: 'AWACS', cat: 'aircraft', dom: 'air', cls: 'plane',
@@ -235,7 +237,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 4950, materials: 1200, oil: 700, electronics: 1500, rareEarths: 250, manpower: 140 }, upkeep: { money: 160, food: 6, oil: 70 }, h: 26, req: { air_base: 2 },
     models: [['E-2C Hawkeye', 'S 100B Argus', 'A-50'], ['E-3G Sentry', 'E-550A CAEW', 'A-50U'], ['E-7A Wedgetail', 'GlobalEye', 'A-100 Premier']],
     hp: 22, atk: {}, def: { plane: 0.4, heli: 0.4 },
-    speed: 740, sight: 150, radar: 480, autonomy: 2000, detectFrom: 1, carrierCapable: true, reach: 0.12,
+    speed: 650, fly: { max: 820, range: 3.4, oil: 16, refuel: 90, prep: 45, turn: 16 }, sight: 150, radar: 480, autonomy: 2000, detectFrom: 1, carrierCapable: true, reach: 0.12,
   },
   recon_drone: {
     name: 'Drone da ricognizione', cat: 'drone', dom: 'air', cls: 'plane',
@@ -243,7 +245,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 1350, materials: 550, oil: 80, electronics: 350, manpower: 30 }, upkeep: { money: 32, oil: 10 }, h: 9, req: { air_base: 1 },
     models: [['RQ-7B Shadow', 'SDTI Sperwer', 'Orlan-10'], ['RQ-1 Predator', 'EADS Harfang', 'Forpost-R'], ['RQ-4B Global Hawk', 'Euro Hawk', 'Altius-RU']],
     hp: 9, atk: {}, def: {},
-    speed: 320, sight: 210, radar: 60, autonomy: 1100, detectFrom: 1, carrierCapable: true, reach: 0.25,
+    speed: 280, fly: { max: 460, range: 5, oil: 2, refuel: 45, prep: 25, turn: 5 }, sight: 210, radar: 60, autonomy: 1100, detectFrom: 1, carrierCapable: true, reach: 0.25,
   },
   combat_drone: {
     name: 'Drone da combattimento', cat: 'drone', dom: 'air', cls: 'plane',
@@ -251,7 +253,7 @@ const S: Record<UnitTypeId, Spec> = {
     cost: { money: 2150, materials: 800, oil: 150, electronics: 500, rareEarths: 30, manpower: 40 }, upkeep: { money: 55, oil: 18 }, h: 13, req: { air_base: 1 },
     models: [['MQ-1B Predator', 'Bayraktar TB2', 'Orion'], ['MQ-9A Reaper', 'Bayraktar Akıncı', 'Wing Loong II'], ['MQ-20 Avenger', 'Eurodrone', 'GJ-11']],
     hp: 13, atk: { soft: 3.4, armor: 4.6, ship: 1.4, building: 1.5 }, def: { soft: 0.2, armor: 0.2 },
-    speed: 330, sight: 150, radar: 60, autonomy: 1000, carrierCapable: true, reach: 0.18,
+    speed: 290, fly: { max: 480, range: 4.5, oil: 2.5, refuel: 45, prep: 30, turn: 5 }, sight: 150, radar: 60, autonomy: 1000, carrierCapable: true, reach: 0.18,
   },
   /* ───── Marina ───── */
   corvette: {
@@ -329,13 +331,17 @@ const near5 = (n: number) => Math.round(n / 5) * 5;
 function build(id: UnitTypeId): UnitTypeDef {
   const s = S[id];
   const reach = s.reach ?? 0.06;
-  const levels: UnitLevelStats[] = s.models.map(([western, european, eastern], i) => ({
+  const levels: UnitLevelStats[] = s.models.map(([western, european, eastern], i) => {
+    const speed = Math.round(s.speed * (1 + (s.fly ? 0.015 : 0.04) * i)), autonomy = Math.round((s.autonomy * (1 + reach * i)) / 10) * 10;
+    return {
     level: i + 1, model: { western, european, eastern },
     hp: Math.round(s.hp * TOUGHNESS[s.dom] * (1 + 0.18 * i)), attack: grow(s.atk, 1 + 0.2 * i), defense: grow(s.def, 1 + 0.2 * i),
-    speed: Math.round(s.speed * (1 + 0.04 * i)), range: near5((s.range ?? 0) * (1 + reach * i)), sight: near5(s.sight * (1 + reach * i)),
-    radar: near5((s.radar ?? 0) * (1 + reach * i)), autonomy: Math.round((s.autonomy * (1 + reach * i)) / 10) * 10,
+    speed, range: near5((s.range ?? 0) * (1 + reach * i)), sight: near5(s.sight * (1 + reach * i)),
+    radar: near5((s.radar ?? 0) * (1 + reach * i)), autonomy,
+    ...(s.fly ? { air: { cruise: speed, max: Math.round(s.fly.max * (1 + 0.03 * i)), rangeKm: Math.round((autonomy * s.fly.range) / 50) * 50, oilPerHour: s.fly.oil, refuelMinutes: s.fly.refuel, prepMinutes: s.fly.prep, turnRadiusKm: s.fly.turn } } : {}),
     stealth: s.stealthFrom !== undefined && i + 1 >= s.stealthFrom, detectsStealth: s.detectFrom !== undefined && i + 1 >= s.detectFrom,
-  }));
+    };
+  });
   return {
     id, name: s.name, category: s.cat, domain: s.dom, targetClass: s.cls, description: s.desc, cost: s.cost, upkeep: s.upkeep, buildHours: s.h,
     requires: s.req, coastalOnly: s.dom === 'sea', carrierCapable: s.carrierCapable ?? false, ...(s.slots ? { carrierSlots: s.slots } : {}),

@@ -3,7 +3,7 @@ import {
   UNITS, relationKey, unitStats, type Army, type Domain, type GameState, type LngLat, type NationId, type NodeId, type ProvinceId, type UnitLevelStats, type UnitStack, type UnitTypeDef, type UnitTypeId,
 } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
-import { areAllied, canEnter, isAtWar, sharesIntel } from '../core/helpers.ts';
+import { areAllied, buildingLevel, canEnter, isAtWar, sharesIntel } from '../core/helpers.ts';
 import { PointGrid } from './grid.ts';
 import { statics } from './statics.ts';
 
@@ -192,7 +192,7 @@ export function createArmy(ctx: Ctx, owner: NationId, units: UnitStack[], at: { 
   const domain = UNITS[units[0]!.type].domain;
   const a: ArmyX = {
     id: ctx.nextId('A'), owner, name: '', domain, units, pos: [at.pos[0], at.pos[1]], heading: 0, node: at.node, provinceId: at.provinceId, movement: null,
-    order: { kind: 'idle' }, stance: 'fire_at_will', embarked: false, base: null, airborne: false, battleId: null, nextFireTick: 0, ...extra,
+    order: { kind: 'idle' }, route: null, air: domain === 'air' ? { phase: 'ready', fuel: 1, readyTick: 0 } : null, stance: 'fire_at_will', embarked: false, base: null, airborne: false, battleId: null, nextFireTick: 0, ...extra,
   };
   a.name = extra.name ?? makeName(ctx, owner, leadUnit(a)!, domain);
   ctx.state.armies[a.id] = a;
@@ -204,7 +204,7 @@ export const aircraftOn = (s: GameState, carrierId: string): Army[] => { const o
 
 /** Una provincia può ospitare aerei? */
 export function hasAirfield(ctx: Ctx, id: ProvinceId): boolean {
-  return (ctx.state.provinces[id]?.buildings.air_base ?? 0) >= 1 || ctx.world.provinces.get(id)?.hasAirport === true;
+  return buildingLevel(ctx, id, 'air_base') >= 1 || ctx.world.provinces.get(id)?.hasAirport === true;
 }
 const HUMAN_ONLY = new Set(['battleStarted', 'battleEnded', 'airStrike', 'artilleryFired', 'enemySpotted', 'armyArrived', 'armyDestroyed', 'provinceCaptured', 'provinceLost']);
 /** Emette un evento; quelli tattici fra nazioni IA non interessano nessuno e non vengono accodati. */

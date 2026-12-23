@@ -3,7 +3,7 @@ import {
   type BuildingId, type NationId, type ProvinceId, type ResourceBundle, type ResourceId, type Resources,
 } from '@gd/shared';
 import type { Ctx, EngineSystem } from '../core/context.ts';
-import { emptyResources } from '../core/helpers.ts';
+import { buildingLevel, emptyResources } from '../core/helpers.ts';
 import type { WorldIndex } from '../core/worldIndex.ts';
 import { clamp, memory, notify, ownedProvinces, resourceName } from './memory.ts';
 
@@ -69,7 +69,7 @@ export function provinceOutput(ctx: Ctx, id: ProvinceId): ResourceBundle {
   const p = ctx.state.provinces[id];
   if (!p) return {};
   const base = potential(ctx.world, id), owner = ctx.state.nations[p.owner]!, primary = ctx.world.province(id).resource;
-  const b = p.buildings, industry = (b.industry ?? 0) * (1 - 0.7 * p.buildingDamage);
+  const b = p.buildings, recruiting = buildingLevel(ctx, id, 'recruiting_office'), industry = (b.industry ?? 0) * (1 - 0.7 * p.buildingDamage);
   let k = (0.45 + 0.55 * clamp(p.morale / 75, 0, 1.2)) * occupationFactor(ctx, id) * (1 + BE.infrastructureOutput * (b.infrastructure ?? 0)) * (1 - 0.4 * p.buildingDamage) * difficultyFactor(ctx, p.owner);
   for (const e of memory(ctx.state).effects) if (e.province === id && e.key === 'output') k *= 1 + e.value;
   const out: ResourceBundle = {};
@@ -77,7 +77,7 @@ export function provinceOutput(ctx: Ctx, id: ProvinceId): ResourceBundle {
     let v = base[r] * k * (1 + (owner.modifiers[r] ?? 0));
     if (r === primary) v *= 1 + BE.industryResource * industry;
     if (r === 'money') v *= 1 + BE.industryMoney * industry;
-    if (r === 'manpower') v *= 1 + BE.recruitingManpower * (b.recruiting_office ?? 0);
+    if (r === 'manpower') v *= 1 + BE.recruitingManpower * recruiting;
     if (v >= 0.5) out[r] = Math.round(v);
   }
   return out;
@@ -96,11 +96,12 @@ function tradePartners(ctx: Ctx): Record<NationId, number> {
 /** Maggiorazione delle entrate dovuta agli accordi commerciali, con rendimenti decrescenti (tetto 16% prima della ricerca). */
 export const tradeBonus = (partners: number, techBonus = 0): number => 0.16 * (1 - Math.exp(-partners / 4)) * (1 + techBonus);
 const add = (t: Resources, b: ResourceBundle, k = 1) => { for (const r in b) t[r as ResourceId] += (b[r as ResourceId] ?? 0) * k; };
-/** Mantenimento giornaliero degli edifici di una provincia. */
+/** Mantenimento giornaliero degli edifici di una provincia e delle sue città. */
 export function buildingUpkeep(ctx: Ctx, id: ProvinceId): number {
-  const b = ctx.state.provinces[id]!.buildings;
   let m = 0;
-  for (const k in b) m += BUILDING_UPKEEP[k as BuildingId] * (b[k as BuildingId] ?? 0);
+  const sum = (b: Partial<Record<BuildingId, number>>) => { for (const k in b) m += BUILDING_UPKEEP[k as BuildingId] * (b[k as BuildingId] ?? 0); };
+  sum(ctx.state.provinces[id]!.buildings);
+  for (const c of ctx.world.province(id).cityIds) sum(ctx.state.cities[c]!.buildings);
   return m;
 }
 let peakCost: Resources | null = null;

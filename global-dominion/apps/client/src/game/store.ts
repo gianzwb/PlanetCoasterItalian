@@ -1,17 +1,36 @@
 import { create } from 'zustand';
 import type {
-  ArmyId, ArmyView, Battle, Coalition, Command, CommandResult, DiploMessage, GameEvent, GameOutcome, GameSettings, GameSpeed, HostMessage, LngLat, MarketState,
-  NationId, NationPublic, NationState, NationStatic, NewGameOptions, NewsIssue, Proposal, ProvinceId, ProvinceStatic, ProvinceView, Query, QueryResults, QueryType, Relation, SaveGame, TradeDeal, ViewUpdate, WorldData,
+  ArmyId, ArmyView, Battle, CityId, CityStatic, CityView, Coalition, Command, CommandResult, DiploMessage, GameEvent, GameOutcome, GameSettings, GameSpeed, HostMessage, LngLat, MarketState,
+  NationId, NationPublic, NationState, NationStatic, NewGameOptions, NewsIssue, PathInfo, Proposal, ProvinceId, ProvinceStatic, ProvinceView, Query, QueryResults, QueryType, Relation, RoutePoint, SaveGame, SavedRoute, TradeDeal, ViewUpdate, WorldData,
 } from '@gd/shared';
 import { createLocalHost, type GameHost } from './host.ts';
 
 export type Phase = 'loading' | 'menu' | 'playing';
 /** Modalità del prossimo tocco sulla mappa. */
-export type MapMode = 'select' | 'move' | 'attack' | 'patrol';
+export type MapMode = 'select' | 'move' | 'attack' | 'patrol' | 'route' | 'group';
+/** political: colori nazionali. strategic: colori per rapporto col giocatore (vedi StrategicColors). Solo aspetto: i dati non cambiano. */
+export type MapStyle = 'political' | 'strategic';
+/** Classi della modalità strategica. `ownNational`: il territorio proprio usa il colore nazionale invece di `own`. */
+export interface StrategicColors { own: string; ownNational: boolean; ally: string; neutral: string; enemy: string; unknown: string; uncontrolled: string }
+export const DEFAULT_STRATEGIC: StrategicColors = { own: '#3f8f4a', ownNational: false, ally: '#9ccf86', neutral: '#3d5470', enemy: '#b23a33', unknown: '#1d242c', uncontrolled: '#77766f' };
+/** Bozza di rotta in modifica sulla mappa (mapMode 'route'). Le tappe si aggiungono toccando la mappa e si trascinano. */
+export interface RouteDraft {
+  armyIds: ArmyId[];
+  points: RoutePoint[];
+  /** Solo se si modifica una rotta già in corso: indice della prossima tappa; quelle precedenti sono compiute e bloccate. */
+  next: number;
+  editing: boolean;
+  loop: boolean;
+  name: string;
+  selected: number | null; // tappa evidenziata
+  preview: QueryResults['previewRoute'] | null;
+}
+/** Elemento sotto il puntatore (desktop), per il suggerimento. x,y in pixel della finestra. */
+export type HoverTarget = { kind: 'city'; id: CityId; x: number; y: number } | { kind: 'province'; id: ProvinceId; x: number; y: number } | { kind: 'army'; id: ArmyId; x: number; y: number };
 export type PanelId =
-  | 'diplomacy' | 'market' | 'cities' | 'research' | 'more' | 'army' | 'units' | 'province' | 'nation' | 'news' | 'coalition' | 'saves' | 'settings' | 'events' | 'ranking' | 'help';
+  | 'diplomacy' | 'market' | 'cities' | 'city' | 'routes' | 'research' | 'more' | 'army' | 'units' | 'province' | 'nation' | 'news' | 'coalition' | 'saves' | 'settings' | 'events' | 'ranking' | 'help';
 export interface Toast { id: number; severity: GameEvent['severity']; title: string; body?: string; pos?: LngLat }
-export interface PathPreview { points: LngLat[]; km: number; hours: number; arrivalTick: number; ok: boolean; error?: string; willDeclareWarOn?: NationId; attack: boolean }
+export type PathPreview = PathInfo & { attack: boolean };
 
 export interface GameStore {
   phase: Phase;
@@ -19,6 +38,7 @@ export interface GameStore {
   world: WorldData | null;
   nationById: Record<NationId, NationStatic>;
   provinceById: Record<ProvinceId, ProvinceStatic>;
+  cityById: Record<CityId, CityStatic>;
 
   /* stato di gioco (vista del giocatore) */
   tick: number;
@@ -28,6 +48,8 @@ export interface GameStore {
   playerNationId: NationId | null;
   me: NationState | null;
   provinces: Record<ProvinceId, ProvinceView>;
+  cities: Record<CityId, CityView>;
+  savedRoutes: SavedRoute[];
   armies: Record<ArmyId, ArmyView>;
   battles: Battle[];
   vision: [number, number, number][];
@@ -45,9 +67,15 @@ export interface GameStore {
   viewAt: number;
 
   /* interfaccia */
+  /** Al più uno fra provincia, città e armate è selezionato. */
   selectedProvinceId: ProvinceId | null;
+  selectedCityId: CityId | null;
   selectedArmyIds: ArmyId[];
   mapMode: MapMode;
+  mapStyle: MapStyle;
+  strategicColors: StrategicColors;
+  draft: RouteDraft | null;
+  hover: HoverTarget | null;
   panel: PanelId | null;
   /** Argomento del pannello, es. nazione per 'nation'. */
   panelArg: string | null;
@@ -65,9 +93,14 @@ export interface GameStore {
   command(c: Command): Promise<CommandResult>;
   query<T extends QueryType>(q: Extract<Query, { type: T }>): Promise<QueryResults[T]>;
   selectProvince(id: ProvinceId | null): void;
+  selectCity(id: CityId | null): void;
   selectArmies(ids: ArmyId[], additive?: boolean): void;
   clearSelection(): void;
   setMapMode(m: MapMode): void;
+  setMapStyle(m: MapStyle): void;
+  setStrategicColors(c: Partial<StrategicColors> | null): void; // null = ripristina i predefiniti
+  setDraft(d: RouteDraft | null): void; // usare le funzioni di game/interaction.ts, che aggiornano anche l'anteprima
+  setHover(h: HoverTarget | null): void;
   openPanel(p: PanelId | null, arg?: string | null): void;
   setPreview(p: PathPreview | null): void;
   toast(t: Omit<Toast, 'id'>): void;
@@ -81,10 +114,18 @@ export const onGameEvents = (cb: EventListener): (() => void) => { eventListener
 
 export const WORLD_URL = new URL('world/world.json', document.baseURI).href;
 const emptyGame = {
-  tick: 0, startDate: 0, speed: 0 as GameSpeed, settings: null, playerNationId: null, me: null, provinces: {}, armies: {}, battles: [], vision: [], nations: {}, market: null,
+  tick: 0, startDate: 0, speed: 0 as GameSpeed, settings: null, playerNationId: null, me: null, provinces: {}, cities: {}, savedRoutes: [], armies: {}, battles: [], vision: [], nations: {}, market: null,
   relations: {}, coalitions: {}, proposals: [], tradeDeals: [], messages: [], news: [], events: [], outcome: null, viewAt: 0,
-  selectedProvinceId: null, selectedArmyIds: [], mapMode: 'select' as MapMode, panel: null, panelArg: null, preview: null, toasts: [],
+  selectedProvinceId: null, selectedCityId: null, selectedArmyIds: [], mapMode: 'select' as MapMode, draft: null, hover: null, panel: null, panelArg: null, preview: null, toasts: [],
 };
+const LOOK_KEY = 'gd-map-look';
+const loadLook = (): { mapStyle: MapStyle; strategicColors: StrategicColors } => {
+  try {
+    const v = JSON.parse(localStorage.getItem(LOOK_KEY) ?? '{}') as { mapStyle?: MapStyle; strategicColors?: Partial<StrategicColors> };
+    return { mapStyle: v.mapStyle === 'strategic' ? 'strategic' : 'political', strategicColors: { ...DEFAULT_STRATEGIC, ...v.strategicColors } };
+  } catch { return { mapStyle: 'political', strategicColors: DEFAULT_STRATEGIC }; }
+};
+const saveLook = (s: Pick<GameStore, 'mapStyle' | 'strategicColors'>): void => { try { localStorage.setItem(LOOK_KEY, JSON.stringify({ mapStyle: s.mapStyle, strategicColors: s.strategicColors })); } catch { /* vale per questa visita */ } };
 let host: GameHost | null = null;
 let seq = 1;
 /** off: nel menu; waiting: in attesa della prima vista completa; on: partita in corso. Scarta le viste in ritardo della partita precedente. */
@@ -103,6 +144,8 @@ export const useGame = create<GameStore>()((set, get) => {
       tick: v.tick, startDate: v.startDate, settings: v.settings, playerNationId: v.playerNationId, armies, battles: v.battles, outcome: v.outcome, speed, viewAt: performance.now(),
     };
     if (v.provinces) patch.provinces = v.full ? byId(v.provinces) : { ...s.provinces, ...byId(v.provinces) };
+    if (v.cities) patch.cities = v.full ? byId(v.cities) : { ...s.cities, ...byId(v.cities) };
+    if (v.savedRoutes) patch.savedRoutes = v.savedRoutes;
     if (v.vision) patch.vision = v.vision;
     if (v.me) patch.me = v.me;
     if (v.nations) patch.nations = byId(v.nations);
@@ -130,7 +173,7 @@ export const useGame = create<GameStore>()((set, get) => {
   };
   const send = (m: Parameters<GameHost['send']>[0]) => { if (!host) throw new Error('Motore non avviato'); host.send(m); };
   return {
-    phase: 'loading', error: null, world: null, nationById: {}, provinceById: {}, ...emptyGame,
+    phase: 'loading', error: null, world: null, nationById: {}, provinceById: {}, cityById: {}, ...loadLook(), ...emptyGame,
     async boot() {
       if (get().world) return;
       try {
@@ -138,9 +181,9 @@ export const useGame = create<GameStore>()((set, get) => {
         if (!res.ok) throw new Error(`Mappa non disponibile (${res.status})`);
         const world = (await res.json()) as WorldData;
         host?.close();
-        host = createLocalHost(WORLD_URL);
+        host = createLocalHost(new URL('world/', document.baseURI).href);
         host.onMessage(onMessage);
-        set({ world, nationById: byId(world.nations), provinceById: byId(world.provinces), phase: 'menu', error: null });
+        set({ world, nationById: byId(world.nations), provinceById: byId(world.provinces), cityById: byId(world.cities), phase: 'menu', error: null });
       } catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); }
     },
     newGame: (options) => { stream = 'waiting'; set({ ...emptyGame }); send({ t: 'new', options }); },
@@ -154,13 +197,18 @@ export const useGame = create<GameStore>()((set, get) => {
       return r;
     },
     query: (query) => ask((id) => send({ t: 'query', id, query })),
-    selectProvince: (id) => set({ selectedProvinceId: id, selectedArmyIds: [], mapMode: 'select', preview: null, panel: id ? 'province' : null, panelArg: id }),
+    selectProvince: (id) => set({ selectedProvinceId: id, selectedCityId: null, selectedArmyIds: [], mapMode: 'select', draft: null, preview: null, panel: id ? 'province' : null, panelArg: id }),
+    selectCity: (id) => set({ selectedCityId: id, selectedProvinceId: null, selectedArmyIds: [], mapMode: 'select', draft: null, preview: null, panel: id ? 'city' : null, panelArg: id }),
     selectArmies: (ids, additive = false) => set((s) => {
       const next = additive ? [...new Set([...s.selectedArmyIds, ...ids])] : ids;
-      return { selectedArmyIds: next, selectedProvinceId: null, mapMode: 'select', preview: null, panel: next.length ? 'army' : null, panelArg: null };
+      return { selectedArmyIds: next, selectedProvinceId: null, selectedCityId: null, mapMode: 'select', draft: null, preview: null, panel: next.length ? 'army' : null, panelArg: null };
     }),
-    clearSelection: () => set({ selectedArmyIds: [], selectedProvinceId: null, mapMode: 'select', preview: null, panel: null, panelArg: null }),
-    setMapMode: (mapMode) => set({ mapMode, preview: null }),
+    clearSelection: () => set({ selectedArmyIds: [], selectedProvinceId: null, selectedCityId: null, mapMode: 'select', draft: null, preview: null, panel: null, panelArg: null }),
+    setMapMode: (mapMode) => set({ mapMode, preview: null, hover: null, ...(mapMode === 'route' ? {} : { draft: null }) }),
+    setMapStyle: (mapStyle) => { set({ mapStyle }); saveLook(get()); },
+    setStrategicColors: (c) => { set((s) => ({ strategicColors: c ? { ...s.strategicColors, ...c } : DEFAULT_STRATEGIC })); saveLook(get()); },
+    setDraft: (draft) => set({ draft }),
+    setHover: (hover) => { if (hover || get().hover) set({ hover }); },
     openPanel: (panel, arg = null) => set({ panel, panelArg: arg }),
     setPreview: (preview) => set({ preview }),
     toast: (t) => set((s) => ({ toasts: [...s.toasts, { ...t, id: seq++ }].slice(-4) })),

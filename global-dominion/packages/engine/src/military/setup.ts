@@ -1,7 +1,7 @@
 // Forze iniziali: dimensionate sul bilancio reale della nazione, disposte in basi, porti e confini.
 import { UNITS, type NationId, type ProvinceId, type ResourceBundle, type UnitTypeId } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
-import { getRelation, unitLevel } from '../core/helpers.ts';
+import { buildingLevel, getRelation, unitLevel } from '../core/helpers.ts';
 import { createArmy, hasAirfield, makeStack, type ArmyX } from './armies.ts';
 import { carrierRoom } from './air.ts';
 
@@ -74,7 +74,7 @@ function deploy(ctx: Ctx, n: NationId, tier: number): void {
   };
   let border = provs.map((p) => ({ p, w: threat(p.id) })).filter((x) => x.w < Infinity).sort((a, b) => a.w - b.w || Number(b.p.isCity) - Number(a.p.isCity)).map((x) => x.p);
   if (!border.length) border = cities.length ? cities : [capital];
-  const lvl = (id: ProvinceId, b: 'air_base' | 'naval_base') => s.provinces[id]!.buildings[b] ?? 0;
+  const lvl = (id: ProvinceId, b: 'air_base' | 'naval_base') => buildingLevel(ctx, id, b);
   const air = provs.filter((p) => hasAirfield(ctx, p.id)).sort((a, b) => lvl(b.id, 'air_base') - lvl(a.id, 'air_base') || b.population - a.population);
   const ports = provs.filter((p) => p.portNode !== undefined).sort((a, b) => lvl(b.id, 'naval_base') - lvl(a.id, 'naval_base') || b.population - a.population);
   const turn = { capital: 0, city: 1, border: 0, port: 0, air: 0, carrier: 0 };

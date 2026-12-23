@@ -1,3 +1,4 @@
+import { deriveCities } from '@gd/shared/testing';
 import { haversineKm, type LngLat, type NationStatic, type NavEdge, type NavNode, type NationTier, type ProvinceStatic, type Terrain, type WorldData } from '@gd/shared';
 
 /** Pianeta sintetico a scala reale (~1100 province, ~170 nazioni, ~4000 nodi) per misurare le prestazioni senza dati geografici. */
@@ -28,7 +29,7 @@ export function createBigWorld(seed = 1): WorldData {
     seeds.forEach((s, i) => { const d = haversineKm(s.pos, x.pos) / s.w; if (d < bd) { bd = d; b = i; } });
     const pid = `N${b}-${owned[b]!.length + 1}`, i = provinces.length;
     owned[b]!.push(i);
-    provinces.push({ id: pid, index: i, nationId: `N${b}`, name: pid, cityName: pid, center: x.pos, label: x.pos, bbox: [x.pos[0] - 1, x.pos[1] - 1, x.pos[0] + 1, x.pos[1] + 1], area: 60000, population: 1e6, terrain: terr[Math.floor(rng() * terr.length)]!, isCapital: owned[b]!.length === 1, isCity: rng() < 0.6 || owned[b]!.length === 1, cityTier: 1, coastal: false, resource: 'food', victoryPoints: 4, adjacent: [], landNode: node(x.pos, 'land', pid), hasAirport: rng() < 0.4 });
+    provinces.push({ id: pid, index: i, nationId: `N${b}`, name: pid, cityName: pid, cityIds: [], center: x.pos, label: x.pos, bbox: [x.pos[0] - 1, x.pos[1] - 1, x.pos[0] + 1, x.pos[1] + 1], area: 60000, population: 1e6, terrain: terr[Math.floor(rng() * terr.length)]!, isCapital: owned[b]!.length === 1, isCity: rng() < 0.6 || owned[b]!.length === 1, cityTier: 1, coastal: false, resource: 'food', victoryPoints: 4, adjacent: [], landNode: node(x.pos, 'land', pid), hasAirport: rng() < 0.4 });
     id[x.k]![x.c] = i;
   }
   const sea: number[][] = id.map((row, k) => row.map((v, c) => (v < 0 ? node(cell(c, k), 'sea') : -1)));
@@ -47,5 +48,5 @@ export function createBigWorld(seed = 1): WorldData {
     id: `N${i}`, iso2: 'it', name: `Nazione ${i}`, nameEn: '', color: '#888888', continent: 'europe' as const, tier: (o.length > 22 ? 1 : o.length > 14 ? 2 : o.length > 7 ? 3 : o.length > 3 ? 4 : 5) as NationTier,
     population: o.length * 1e6, gdp: o.length ** 2 * 20000, capitalProvinceId: provinces[o[0]!]!.id, provinceIds: o.map((x) => provinces[x]!.id), center: provinces[o[0]!]!.center, bbox: [0, 0, 0, 0] as [number, number, number, number],
   }] : []));
-  return { version: 1, nations, provinces, nav: { nodes, edges } };
+  return { version: 1, nations, provinces, cities: deriveCities(provinces), nav: { nodes, edges } };
 }

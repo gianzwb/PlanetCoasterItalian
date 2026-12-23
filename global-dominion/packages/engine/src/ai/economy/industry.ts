@@ -1,8 +1,8 @@
 import {
-  BUILDINGS, TECHS, UNITS, unitCost, unitTechId, type BuildingId, type Domain, type NationId, type ProvinceId, type ResourceBundle, type TechDef, type UnitTypeId,
+  BUILDINGS, BUILDING_IDS, TECHS, UNITS, unitCost, unitTechId, type BuildSite, type BuildingId, type Domain, type NationId, type ProvinceId, type ResourceBundle, type TechDef, type UnitTypeId,
 } from '@gd/shared';
 import type { Ctx } from '../../core/context.ts';
-import { canAfford, isAtWar, unitLevel } from '../../core/helpers.ts';
+import { buildingLevel, canAfford, isAtWar, unitLevel } from '../../core/helpers.ts';
 import { foesOf, aiMemory, ownedProvinces } from '../../systems/memory.ts';
 import { buildError, produceError } from '../../systems/production.ts';
 import { researchError } from '../../systems/research.ts';
@@ -35,7 +35,7 @@ export function canSustain(ctx: Ctx, n: NationId): boolean {
 export function runProduction(ctx: Ctx, n: NationId): void {
   if (!canSustain(ctx, n)) return;
   const s = ctx.state, own = ownedProvinces(s, n), war = foesOf(s, n).length > 0, keep = reserve(ctx, n) * (war ? 0.4 : 1.3);
-  const free = own.filter((id) => ctx.world.province(id).isCity && !s.provinces[id]!.production && !s.provinces[id]!.queue.length && (s.provinces[id]!.buildings.army_base || s.provinces[id]!.buildings.air_base || s.provinces[id]!.buildings.naval_base));
+  const free = own.flatMap((id) => ctx.world.province(id).cityIds).filter((id) => { const c = s.cities[id]!; return !c.production && !c.queue.length && (c.buildings.army_base || c.buildings.air_base || c.buildings.naval_base); });
   if (!free.length) return;
   let starts = Math.max(1, Math.round((6 - ctx.world.nation(n).tier) * (war ? 1 : 0.5)));
   const list = wanted(ctx, n), mem = aiMemory(s, n);
@@ -47,35 +47,37 @@ export function runProduction(ctx: Ctx, n: NationId): void {
     const spot = free.findIndex((id) => !produceError(ctx, n, id, t));
     if (spot < 0) continue;
     if (!affordable(ctx, n, unitCost(t, lvl), keep)) { if (war) continue; break; } // in pace si risparmia per il mezzo desiderato
-    if (ctx.dispatch(n, { type: 'produce', provinceId: free[spot]!, unit: t }).ok) { free.splice(spot, 1); starts--; }
+    if (ctx.dispatch(n, { type: 'produce', cityId: free[spot]!, unit: t }).ok) { free.splice(spot, 1); starts--; }
   }
   mem.mixCursor = cursor % Math.max(1, list.length);
 }
 
+const levelsAt = (ctx: Ctx, id: ProvinceId): Record<BuildingId, number> => Object.fromEntries(BUILDING_IDS.map((b) => [b, buildingLevel(ctx, id, b)])) as Record<BuildingId, number>;
 /** Valuta i cantieri possibili e avvia il migliore tra quelli sostenibili. */
 export function runBuilding(ctx: Ctx, n: NationId): void {
   const s = ctx.state, nat = s.nations[n]!, tier = ctx.world.nation(n).tier, foes = foesOf(s, n), war = foes.length > 0, own = ownedProvinces(s, n);
   let busy = 0;
-  for (const id of own) if (s.provinces[id]!.construction) busy++;
+  for (const id of own) { if (s.provinces[id]!.construction) busy++; for (const c of ctx.world.province(id).cityIds) if (s.cities[c]!.construction) busy++; }
   if (busy >= Math.max(1, Math.round((6 - tier) * (war ? 0.8 : 1.6)))) return;
   if (nat.expenses.money > nat.income.money * 0.85 || !mayInvest(ctx, n, 'building')) return;
   const keep = reserve(ctx, n) * 1.2;
-  let best: { id: ProvinceId; b: BuildingId; score: number } | null = null;
+  let best: { site: BuildSite; b: BuildingId; score: number } | null = null;
+  const siteOf = (id: ProvinceId, b: BuildingId): BuildSite | null => { if (BUILDINGS[b].site === 'province') return { provinceId: id }; const c = ctx.world.province(id).cityIds[0]; return c ? { cityId: c } : null; };
   const offer = (id: ProvinceId, b: BuildingId, score: number) => {
-    if (score <= 0 || buildError(ctx, n, id, b)) return;
+    const site = score > 0 ? siteOf(id, b) : null;
+    if (!site || buildError(ctx, n, site, b)) return;
     const v = score * (0.8 + ctx.rng() * 0.4);
-    if ((!best || v > best.score) && affordable(ctx, n, BUILDINGS[b].cost((s.provinces[id]!.buildings[b] ?? 0) + 1), keep)) best = { id, b, score: v };
+    if ((!best || v > best.score) && affordable(ctx, n, BUILDINGS[b].cost(buildingLevel(ctx, id, b) + 1), keep)) best = { site, b, score: v };
   };
   // sblocca le unità desiderate per cui manca solo la base
   const missing = new Map<BuildingId, number>();
   for (const t of new Set(wanted(ctx, n).slice(0, 12))) if (unitLevel(s, n, t)) for (const [b, l] of Object.entries(UNITS[t].requires) as [BuildingId, number][]) missing.set(b, Math.max(missing.get(b) ?? 0, l));
-  const top = (b: BuildingId) => own.reduce((m, id) => Math.max(m, s.provinces[id]!.buildings[b] ?? 0), 0);
+  const top = (b: BuildingId) => own.reduce((m, id) => Math.max(m, buildingLevel(ctx, id, b)), 0);
   for (const [b, l] of missing) if (top(b) >= l) missing.delete(b);
   for (const id of own) {
-    const st = ctx.world.province(id), p = s.provinces[id]!, b = p.buildings, core = st.nationId === n ? 1 : 0.5;
+    const st = ctx.world.province(id), b = levelsAt(ctx, id), core = st.nationId === n ? 1 : 0.5;
+    offer(id, 'industry', core * (st.isCity ? 10 : 6) + core * (st.cityTier * 3 - (b.industry ?? 0) * 4) * (war ? 0.6 : 1) * (nat.personality === 'trader' ? 1.3 : 1));
     if (st.isCity) {
-      const ind = b.industry ?? 0;
-      offer(id, 'industry', core * (10 + st.cityTier * 3 - ind * 4) * (war ? 0.6 : 1) * (nat.personality === 'trader' ? 1.3 : 1));
       for (const [k, l] of missing) offer(id, k, (12 + st.cityTier * 2 + (b[k] ?? 0) * 4 + (st.isCapital ? 3 : 0)) * ((b[k] ?? 0) < l ? 1 : 0));
       offer(id, 'army_base', (b.army_base ?? 0) === 0 ? 6 * core : (b.army_base ?? 0) < 2 && st.cityTier >= 2 ? 4 : 0);
       if (tier <= 4) offer(id, 'air_base', !b.air_base && st.hasAirport ? 4 : 0);
@@ -86,10 +88,10 @@ export function runBuilding(ctx: Ctx, n: NationId): void {
     offer(id, 'infrastructure', core * (3.5 + st.cityTier - (b.infrastructure ?? 0) * 2.5));
     if (war || nat.personality === 'defensive') offer(id, 'bunker', st.adjacent.some((q) => s.provinces[q]!.owner !== n && isAtWar(s, n, s.provinces[q]!.owner)) ? 8 - (b.bunker ?? 0) * 3 : 0);
   }
-  const pick = best as { id: ProvinceId; b: BuildingId } | null;
+  const pick = best as { site: BuildSite; b: BuildingId } | null;
   if (!pick) return;
-  const price = BUILDINGS[pick.b].cost((s.provinces[pick.id]!.buildings[pick.b] ?? 0) + 1).money ?? 0;
-  if (ctx.dispatch(n, { type: 'build', provinceId: pick.id, building: pick.b }).ok) invested(ctx, n, 'building', price);
+  const price = BUILDINGS[pick.b].cost((('cityId' in pick.site ? s.cities[pick.site.cityId]! : s.provinces[pick.site.provinceId]!).buildings[pick.b] ?? 0) + 1).money ?? 0;
+  if (ctx.dispatch(n, { type: 'build', site: pick.site, building: pick.b }).ok) invested(ctx, n, 'building', price);
 }
 
 const ALL_TECHS: TechDef[] = Object.values(TECHS);
@@ -97,7 +99,7 @@ export function runResearch(ctx: Ctx, n: NationId): void {
   const s = ctx.state, nat = s.nations[n]!;
   if (nat.research.length >= nat.researchSlots || !mayInvest(ctx, n, 'research')) return;
   const keep = reserve(ctx, n) * 0.8, known = new Set(nat.techs), want = new Set(wanted(ctx, n)), domains = new Set<Domain>(['land']);
-  for (const id of ownedProvinces(s, n)) { const b = s.provinces[id]!.buildings; if (b.air_base) domains.add('air'); if (b.naval_base) domains.add('sea'); }
+  for (const id of ownedProvinces(s, n)) { if (buildingLevel(ctx, id, 'air_base')) domains.add('air'); if (buildingLevel(ctx, id, 'naval_base')) domains.add('sea'); }
   let best: TechDef | null = null, top = -Infinity;
   for (const t of ALL_TECHS) {
     if (known.has(t.id) || !t.requires.every((r) => known.has(r)) || researchError(ctx, n, t.id)) continue;

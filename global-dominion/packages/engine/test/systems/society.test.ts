@@ -66,7 +66,7 @@ describe('eventi casuali', () => {
         const e = game(seed); declareWar(e.ctx, 'BBB', 'CCC'); declareWar(e.ctx, 'EEE', 'AAA'); const A = e.state.nations.AAA!; A.morale = 60; e.state.provinces['AAA-02']!.morale = 50;
         e.state.relations['AAA|DDD'] = { war: false, treaties: ['tradeAgreement'], opinion: 20, sinceTick: 0 }; e.state.relations['AAA|BBB'] = { war: false, treaties: [], opinion: 0, sinceTick: 0 };
         for (const r of ['food', 'oil', 'materials', 'electronics', 'rareEarths', 'money', 'manpower'] as const) A.resources[r] = A.capacity[r] / 2;
-        A.resources.electronics = 50_000; A.resources.money = 50_000; A.research = [{ techId: 'eco:tax:2', startTick: 0, endTick: 900 }]; e.state.provinces['AAA-01']!.production = { unit: 'infantry', level: 1, startTick: 0, endTick: 500 };
+        A.resources.electronics = 50_000; A.resources.money = 50_000; A.research = [{ techId: 'eco:tax:2', startTick: 0, endTick: 900 }]; e.state.cities['AAA-01-c1']!.production = { unit: 'infantry', level: 1, startTick: 0, endTick: 500 };
         if (k.id === 'defector') e.state.relations['AAA|DDD'] = { war: false, treaties: [], opinion: -50, sinceTick: 0 }, e.state.nations.DDD!.techs.push('eco:tax:1', 'eco:tax:2', 'eco:tax:3');
         const before = JSON.stringify([e.state.nations, e.state.provinces, e.state.relations, memory(e.state).effects, memory(e.state).shock]);
         const o = triggerEvent(e.ctx, 'AAA', k.id); if (!o) continue;

@@ -1,9 +1,10 @@
-import { haversineKm, type LngLat, type NationStatic, type NavEdge, type NavNode, type NodeId, type ProvinceId, type ProvinceStatic, type WorldData } from '@gd/shared';
+import { haversineKm, provinceAt, type CityId, type CityStatic, type LngLat, type NationStatic, type NavEdge, type NavNode, type NodeId, type ProvinceId, type ProvinceStatic, type WorldData } from '@gd/shared';
 
 /** Indici in sola lettura sui dati statici. */
 export class WorldIndex {
   readonly nations = new Map<string, NationStatic>();
   readonly provinces = new Map<ProvinceId, ProvinceStatic>();
+  readonly cities = new Map<CityId, CityStatic>();
   readonly nodes: NavNode[];
   readonly edges: NavEdge[];
   /** Archi incidenti per nodo. */
@@ -15,6 +16,7 @@ export class WorldIndex {
     this.data = data;
     for (const n of data.nations) this.nations.set(n.id, n);
     for (const p of data.provinces) this.provinces.set(p.id, p);
+    for (const c of data.cities) this.cities.set(c.id, c);
     this.nodes = data.nav.nodes;
     this.edges = data.nav.edges;
     this.adjacency = this.nodes.map(() => []);
@@ -30,6 +32,15 @@ export class WorldIndex {
     if (!p) throw new Error(`Provincia sconosciuta: ${id}`);
     return p;
   }
+  city(id: CityId): CityStatic {
+    const c = this.cities.get(id);
+    if (!c) throw new Error(`Città sconosciuta: ${id}`);
+    return c;
+  }
+  /** Città della provincia, la principale per prima. */
+  citiesOf(id: ProvinceId): CityStatic[] { return this.province(id).cityIds.map((c) => this.city(c)); }
+  /** Provincia che contiene il punto, dalla griglia di navigazione; null in mare. */
+  provinceAt(pos: LngLat): ProvinceId | null { return provinceAt(this.data, pos); }
   nation(id: string): NationStatic {
     const n = this.nations.get(id);
     if (!n) throw new Error(`Nazione sconosciuta: ${id}`);

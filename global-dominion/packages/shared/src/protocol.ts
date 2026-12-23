@@ -1,33 +1,44 @@
 import type {
-  ArmyId, BuildingId, LngLat, NationId, ProvinceId, ResourceBundle, TechId, TradableId, UnitTypeId,
+  ArmyId, BuildingId, CityId, LngLat, NationId, ProvinceId, ResourceBundle, TechId, TradableId, UnitTypeId,
 } from './ids.ts';
 import type { Domain } from './catalogTypes.ts';
 import type {
-  ArmyOrder, Battle, Coalition, DiploMessage, Difficulty, GameEvent, GameOutcome, GameSettings, GameState, MarketState, NationState,
-  NewsIssue, Proposal, ProvinceState, Relation, Stance, TradeDeal, TradeTerms, TreatyType, UnitStack,
+  AirState, ArmyOrder, ArmyRoute, Battle, CityState, Coalition, DiploMessage, Difficulty, GameEvent, GameOutcome, GameSettings, GameState, MarketState, NationState,
+  NewsIssue, Proposal, ProvinceState, Relation, RoutePoint, SavedRoute, Stance, TradeDeal, TradeTerms, TreatyType, UnitStack,
 } from './state.ts';
 import type { GameSpeed } from './time.ts';
 
 /* ───────────── Comandi: unico modo di modificare lo stato (giocatore, IA, rete) ───────────── */
-export type MoveTarget = { provinceId: ProvinceId } | { pos: LngLat } | { armyId: ArmyId };
+/**
+ * pos: coordinata esatta, ovunque sia raggiungibile. cityId: la città. provinceId: il centro amministrativo della provincia.
+ */
+export type MoveTarget = { provinceId: ProvinceId } | { cityId: CityId } | { pos: LngLat } | { armyId: ArmyId };
 
 export type Command =
   // militari (packages/engine/src/military)
   | { type: 'move'; armyIds: ArmyId[]; target: MoveTarget; append?: boolean }
   | { type: 'attack'; armyIds: ArmyId[]; target: MoveTarget }
-  | { type: 'patrol'; armyIds: ArmyId[]; pos: LngLat }
+  | { type: 'patrol'; armyIds: ArmyId[]; pos: LngLat; radiusKm?: number }
+  | { type: 'defend'; armyIds: ArmyId[]; target?: MoveTarget } // senza target: si trincera dove si trova
+  | { type: 'retreat'; armyIds: ArmyId[] } // truppe e navi: posizione amica sicura più vicina
+  // rotte a tappe
+  | { type: 'setRoute'; armyIds: ArmyId[]; points: RoutePoint[]; loop?: boolean; name?: string; paused?: boolean } // sostituisce la rotta attuale
+  | { type: 'editRoute'; armyId: ArmyId; points: RoutePoint[]; next: number; loop?: boolean } // aggiunge, toglie, sposta, riordina durante la marcia
+  | { type: 'routeControl'; armyIds: ArmyId[]; action: 'pause' | 'resume' | 'skip' | 'cancel' }
+  | { type: 'saveRoute'; name: string; points: RoutePoint[]; loop: boolean; routeId?: string }
+  | { type: 'deleteRoute'; routeId: string }
   | { type: 'stop'; armyIds: ArmyId[] }
   | { type: 'returnToBase'; armyIds: ArmyId[] }
-  | { type: 'merge'; armyIds: ArmyId[] }
+  | { type: 'merge'; armyIds: ArmyId[] } // se lontane, le altre raggiungono la prima e si uniscono all'arrivo
   | { type: 'split'; armyId: ArmyId; take: { stackId: string; count: number }[] }
   | { type: 'renameArmy'; armyId: ArmyId; name: string }
   | { type: 'stance'; armyIds: ArmyId[]; stance: Stance }
   | { type: 'disband'; armyId: ArmyId }
   // produzione e costruzioni (packages/engine/src/systems)
-  | { type: 'produce'; provinceId: ProvinceId; unit: UnitTypeId }
-  | { type: 'cancelProduction'; provinceId: ProvinceId; index: number } // 0 = in corso, 1.. = coda
-  | { type: 'build'; provinceId: ProvinceId; building: BuildingId }
-  | { type: 'cancelBuild'; provinceId: ProvinceId }
+  | { type: 'produce'; cityId: CityId; unit: UnitTypeId }
+  | { type: 'cancelProduction'; cityId: CityId; index: number } // 0 = in corso, 1.. = coda
+  | { type: 'build'; site: BuildSite; building: BuildingId }
+  | { type: 'cancelBuild'; site: BuildSite }
   | { type: 'upgradeUnits'; armyId: ArmyId } // porta le unità al livello ricercato
   // ricerca
   | { type: 'research'; techId: TechId }
@@ -45,6 +56,7 @@ export type Command =
   | { type: 'kickFromCoalition'; target: NationId }
   | { type: 'sendMessage'; to: NationId; text: string }
   | { type: 'markMessagesRead'; from: NationId };
+export type BuildSite = { provinceId: ProvinceId } | { cityId: CityId };
 export type CommandType = Command['type'];
 export type CommandOf<T extends CommandType> = Extract<Command, { type: T }>;
 export type CommandResult = { ok: true } | { ok: false; error: string }; // error: italiano, mostrabile
@@ -52,36 +64,55 @@ export type CommandResult = { ok: true } | { ok: false; error: string }; // erro
 /* ───────────── Interrogazioni in sola lettura ───────────── */
 export type Query =
   | { type: 'previewMove'; armyIds: ArmyId[]; target: MoveTarget; attack?: boolean }
+  | { type: 'previewRoute'; armyIds: ArmyId[]; points: RoutePoint[]; loop?: boolean }
   | { type: 'previewBattle'; armyIds: ArmyId[]; targetId: ArmyId };
 export type QueryType = Query['type'];
 export interface QueryResults {
-  previewMove: { ok: boolean; error?: string; points: LngLat[]; km: number; hours: number; arrivalTick: number; willDeclareWarOn?: NationId; embarks?: boolean };
+  previewMove: PathInfo;
+  /** legs[i]: dal punto precedente (o dalla posizione attuale) alla tappa i. */
+  previewRoute: { ok: boolean; error?: string; km: number; hours: number; legs: PathInfo[]; fuel?: FuelInfo };
   previewBattle: { ok: boolean; error?: string; attackerLoss: number; defenderLoss: number; winChance: number }; // 0-1
 }
+
+export interface PathInfo {
+  ok: boolean; error?: string; points: LngLat[]; km: number; hours: number; arrivalTick: number; willDeclareWarOn?: NationId; embarks?: boolean;
+  /** Avviso che non impedisce la partenza, in italiano (es. rientro con poco carburante). */
+  warning?: string;
+  /** Solo aviazione. */
+  fuel?: FuelInfo;
+}
+/** Quote di serbatoio 0-1: disponibile alla partenza, necessaria per la missione con rientro, residua al ritorno. */
+export interface FuelInfo { available: number; needed: number; left: number }
 
 /* ───────────── Vista del giocatore (con nebbia di guerra) ───────────── */
 export interface ProvinceView {
   id: ProvinceId;
   owner: NationId;
   morale: number;
-  visible: boolean;
+  visible: boolean; // osservata in questo momento da sensori propri o condivisi
+  /** Ultimo tick di osservazione; -1 = mai, territorio sconosciuto. */
+  seenTick: number;
   capturedTick: number;
   /** Presenti solo per province proprie, alleate o avvistate. */
   buildings?: ProvinceState['buildings'];
   buildingDamage?: number;
   construction?: ProvinceState['construction'];
-  production?: ProvinceState['production'];
-  queue?: UnitTypeId[];
   /** Produzione giornaliera, solo proprie. */
   output?: ResourceBundle;
 }
+/** Presenti solo per città proprie, alleate o osservate; `production`, `queue` e `construction` solo proprie e alleate. */
+export interface CityView { id: CityId; provinceId: ProvinceId; buildings: CityState['buildings']; damage: number; construction?: CityState['construction']; production?: CityState['production']; queue?: UnitTypeId[] }
 export interface ArmyView {
   id: ArmyId;
   owner: NationId;
   name: string;
   domain: Domain;
-  /** full: composizione nota; contact: solo contatto radar (units vuoto). */
-  intel: 'full' | 'contact';
+  /**
+   * full: composizione nota; contact: solo contatto radar (units vuoto);
+   * stale: ultimo avvistamento, informazione NON aggiornata (posizione e stima al tick `seenTick`, motion null).
+   */
+  intel: 'full' | 'contact' | 'stale';
+  seenTick: number; // = tick corrente se rilevata ora
   units: UnitStack[];
   leadUnit: UnitTypeId | null; // unità rappresentativa per lo sprite
   size: number; // numero totale di unità
@@ -93,12 +124,17 @@ export interface ArmyView {
   airborne: boolean;
   stance: Stance;
   order: ArmyOrder;
+  route: ArmyRoute | null; // solo proprie
+  air: AirState | null; // solo proprie
+  rangeLeftKm: number; // aerei propri: percorrenza residua
   inBattle: boolean;
   range: number; // km, raggio massimo di tiro
   autonomy: number; // km, raggio operativo (aerei)
+  sight: number; // km, raggio di osservazione (0 se ignoto)
+  radar: number; // km
   base: { provinceId?: ProvinceId; carrierId?: ArmyId } | null;
   /** Percorso rimanente dalla posizione attuale. Per nemici: solo il tratto in corso. */
-  motion: { points: LngLat[]; speed: number; arrivalTick: number } | null;
+  motion: { points: LngLat[]; speed: number; /** km/h di ogni segmento, se variano: usare alongTimed(). */ speeds?: number[]; arrivalTick: number } | null;
 }
 export interface NationPublic {
   id: NationId;
@@ -118,6 +154,8 @@ export interface ViewUpdate {
   settings: GameSettings;
   playerNationId: NationId;
   provinces?: ProvinceView[];
+  cities?: CityView[]; // parziale, come provinces
+  savedRoutes?: SavedRoute[];
   armies: ArmyView[]; // sempre completo: tutte quelle visibili
   battles: Battle[];
   /** Cerchi di avvistamento per disegnare la nebbia: [lng, lat, km]. */

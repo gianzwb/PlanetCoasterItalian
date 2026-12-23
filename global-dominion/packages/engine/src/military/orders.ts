@@ -1,5 +1,5 @@
 // Pianificazione degli ordini: la stessa logica serve comandi, anteprime e IA.
-import { UNITS, greatCircle, haversineKm, type Army, type ArmyOrder, type LngLat, type MoveTarget, type MovementLeg, type NationId, type ProvinceId } from '@gd/shared';
+import { UNITS, greatCircle, haversineKm, type Army, type ArmyOrder, type CityId, type LngLat, type MoveTarget, type MovementLeg, type NationId, type ProvinceId } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { atWar, firesAtSurface, friends, isAlive, maxRange, mayEnter, statOf, type ArmyX } from './armies.ts';
 import { airSpeed, carrierRoom, inFerryRange, inReach, nearestBase, provinceBase, canStrike } from './air.ts';
@@ -33,10 +33,15 @@ export function standoff(a: Army): number {
 }
 
 export function planOrder(ctx: Ctx, a: ArmyX, target: MoveTarget, attack: boolean, append = false): Planned {
+  if ('cityId' in target) { // TODO gameplay: raggiungere la città esatta, non il centro della provincia
+    const c = ctx.world.cities.get(target.cityId);
+    if (!c) return err('Città sconosciuta.');
+    target = { provinceId: c.provinceId };
+  }
   return a.domain === 'air' ? planAir(ctx, a, target, attack) : planSurface(ctx, a, target, attack, append);
 }
 
-function planAir(ctx: Ctx, a: ArmyX, target: MoveTarget, attack: boolean): Planned {
+function planAir(ctx: Ctx, a: ArmyX, target: Exclude<MoveTarget, { cityId: CityId }>, attack: boolean): Planned {
   let pos: LngLat, order: ArmyOrder = { kind: 'move' }, base: Plan['base'], war: NationId | undefined, provinceId: ProvinceId | undefined;
   if (attack) {
     if (!canStrike(a)) return err('Questi velivoli non possono attaccare bersagli in superficie: usa Pattuglia.');
@@ -81,7 +86,7 @@ function planAir(ctx: Ctx, a: ArmyX, target: MoveTarget, attack: boolean): Plann
 /** Punto di mare navigabile più vicino a una posizione. */
 const seaNear = (ctx: Ctx, pos: LngLat) => ctx.world.nearestNode(pos, ['sea'], 700);
 
-function planSurface(ctx: Ctx, a: ArmyX, target: MoveTarget, attack: boolean, append: boolean): Planned {
+function planSurface(ctx: Ctx, a: ArmyX, target: Exclude<MoveTarget, { cityId: CityId }>, attack: boolean, append: boolean): Planned {
   const naval = a.domain === 'sea', nodes = ctx.world.nodes, range = maxRange(a), hold = attack ? standoff(a) : 0;
   let goal: Locus, pos: LngLat, order: ArmyOrder = { kind: 'move' }, war: NationId | undefined, provinceId: ProvinceId | undefined, stay = false;
   if ('armyId' in target) {

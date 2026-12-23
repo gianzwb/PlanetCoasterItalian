@@ -5,6 +5,7 @@ export * from './catalogTypes.ts';
 export * from './state.ts';
 export * from './protocol.ts';
 export * from './geo.ts';
+export * from './navgrid.ts';
 export * from './catalog/units.ts';
 export * from './catalog/buildings.ts';
 export * from './catalog/techs.ts';

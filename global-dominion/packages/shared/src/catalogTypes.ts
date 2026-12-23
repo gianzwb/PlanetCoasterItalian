@@ -7,6 +7,18 @@ export const TARGET_CLASSES = ['soft', 'armor', 'heli', 'plane', 'ship', 'sub', 
 export type TargetClass = (typeof TARGET_CLASSES)[number];
 export type Doctrine = 'western' | 'european' | 'eastern';
 
+/** Scheda di volo. Velocità in km/h, plausibili per i modelli rappresentati. */
+export interface AirSpec {
+  cruise: number; // velocità di crociera con carico: quella normale di trasferimento (= UnitLevelStats.speed)
+  max: number; // velocità massima, usata solo per brevi tratti (intercettazione, fuga) a consumo maggiorato
+  /** Percorrenza totale con il pieno a velocità di crociera, km. Il raggio operativo è `autonomy`. */
+  rangeKm: number;
+  oilPerHour: number; // petrolio per unità e ora di volo, prelevato al rifornimento
+  refuelMinutes: number; // da serbatoio vuoto
+  prepMinutes: number; // preparazione prima del decollo
+  turnRadiusKm: number; // raggio di virata alla scala della mappa
+}
+
 export interface UnitLevelStats {
   level: number; // da 1
   /** Mezzo reale di riferimento per dottrina, es. { western: 'M1A1 Abrams', … } */
@@ -20,6 +32,7 @@ export interface UnitLevelStats {
   radar: number; // km, 0 = nessun radar
   /** Aerei/elicotteri: raggio operativo in km. Terra/mare: autonomia dichiarata in km. */
   autonomy: number;
+  air?: AirSpec; // solo aerei, elicotteri e droni
   stealth: boolean; // visibile solo da chi ha detection adeguata
   detectsStealth: boolean;
 }
@@ -34,7 +47,7 @@ export interface UnitTypeDef {
   cost: ResourceBundle; // livello 1; il costo cresce per livello (vedi unitCost)
   upkeep: ResourceBundle; // al giorno
   buildHours: number;
-  requires: Partial<Record<BuildingId, number>>; // edifici minimi in provincia
+  requires: Partial<Record<BuildingId, number>>; // edifici minimi nella città che la produce
   coastalOnly?: boolean;
   carrierCapable?: boolean; // può operare da portaerei
   carrierSlots?: number; // solo portaerei
@@ -49,7 +62,8 @@ export interface BuildingDef {
   maxLevel: number;
   cost: (level: number) => ResourceBundle; // costo per raggiungere `level`
   buildHours: (level: number) => number;
-  requiresCity: boolean;
+  /** Dove si costruisce: dentro una città oppure nel territorio della provincia (anche rurale). */
+  site: 'city' | 'province';
   coastalOnly?: boolean;
   effects: string[]; // testo per livello, per l'interfaccia
 }

@@ -1,6 +1,7 @@
 // A* sul grafo di navigazione reale, con costo = tempo di percorrenza.
 import { TERRAINS, type Army, type LngLat, type MovementLeg, type NationId, type NavEdge, type NodeId, type Terrain, type UnitTypeId } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
+import { buildingLevel } from '../core/helpers.ts';
 import { atWar, isHeavy, mayEnter, statOf, type ArmyX } from './armies.ts';
 import { EARTH_R, edgeKm, pointOnEdge, statics, type Statics } from './statics.ts';
 
@@ -59,7 +60,7 @@ export function legSpeed(ctx: Ctx, s: Statics, m: Mover, e: NavEdge, to: NodeId,
     const landing = s.kind[to] === 0, hostile = stTo !== undefined && atWar(ctx, m.owner, stTo.owner);
     let h = landing ? (hostile ? ASSAULT_H : DISEMBARK_H) : EMBARK_H;
     if (m.marine) h *= 0.5;
-    if (!hostile) h *= 1 - 0.12 * Math.min(5, stTo?.buildings.naval_base ?? 0);
+    if (!hostile) h *= 1 - 0.12 * Math.min(5, stTo ? buildingLevel(ctx, stTo.id, 'naval_base') : 0);
     if (precise && !hostile && transportsAt(ctx, m, landing ? from : to)) h *= 0.5;
     return edgeKm(e) / h;
   }

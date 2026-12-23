@@ -14,7 +14,7 @@ export const militaryView = () => ({ armies: [], battles: [], vision: [], visibl
 export function spawnUnit(ctx: Ctx, nation: NationId, province: ProvinceId, type: UnitTypeId, level: number, count = 1): Army {
   const s = ctx.state, st = ctx.world.province(province), domain = UNITS[type].domain;
   const a = Object.values(s.armies).find((x) => x.owner === nation && x.provinceId === province && x.domain === domain)
-    ?? (() => { const id = ctx.nextId('a'); return (s.armies[id] = { id, owner: nation, name: `Armata ${id}`, domain, units: [], pos: st.center, heading: 0, node: st.landNode, provinceId: province, movement: null, order: { kind: 'idle' }, stance: 'fire_at_will', embarked: false, base: null, airborne: false, battleId: null, nextFireTick: 0 }); })();
+    ?? (() => { const id = ctx.nextId('a'); return (s.armies[id] = { id, owner: nation, name: `Armata ${id}`, domain, units: [], pos: st.center, heading: 0, node: st.landNode, provinceId: province, movement: null, order: { kind: 'idle' }, route: null, air: null, stance: 'fire_at_will', embarked: false, base: null, airborne: false, battleId: null, nextFireTick: 0 }); })();
   const hp = unitStats(type, level).hp * count, twin = a.units.find((u) => u.type === type && u.level === level);
   if (twin) { twin.count += count; twin.hp += hp; } else a.units.push({ id: ctx.nextId('u'), type, level, count, hp });
   return a;

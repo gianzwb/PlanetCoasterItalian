@@ -1,5 +1,5 @@
 import type {
-  ArmyId, BattleId, BuildingId, EdgeId, LngLat, NationId, NodeId, ProvinceId, ResourceBundle, Resources, TechId, TradableId, UnitTypeId,
+  ArmyId, BattleId, BuildingId, CityId, EdgeId, LngLat, NationId, NodeId, ProvinceId, ResourceBundle, Resources, TechId, TradableId, UnitTypeId,
 } from './ids.ts';
 import type { Doctrine, Domain } from './catalogTypes.ts';
 
@@ -15,7 +15,12 @@ export interface GameState {
   humanNations: NationId[];
   nations: Record<NationId, NationState>;
   provinces: Record<ProvinceId, ProvinceState>;
+  cities: Record<CityId, CityState>;
   armies: Record<ArmyId, Army>;
+  /** Rotte salvate dai giocatori umani, riutilizzabili da qualunque armata. */
+  savedRoutes: Record<string, SavedRoute>;
+  /** Conoscenza delle nazioni umane: ultimi avvistamenti e province osservate. */
+  intel: Record<NationId, NationIntel>;
   battles: Record<BattleId, Battle>;
   market: MarketState;
   relations: Record<string, Relation>; // chiave: relationKey(a, b)
@@ -67,11 +72,21 @@ export interface ProvinceState {
   morale: number; // 0-100
   buildings: Partial<Record<BuildingId, number>>;
   buildingDamage: number; // 0-1
-  construction: { building: BuildingId; level: number; startTick: number; endTick: number } | null;
+  /** Cantiere nel territorio (edifici con site 'province'); quelli urbani sono nella città. */
+  construction: Construction | null;
+  capturedTick: number; // -1 se mai conquistata
+}
+export interface Construction { building: BuildingId; level: number; startTick: number; endTick: number }
+/** Città. Il proprietario è quello della provincia: `provinces[city.provinceId].owner`. */
+export interface CityState {
+  id: CityId;
+  provinceId: ProvinceId;
+  buildings: Partial<Record<BuildingId, number>>;
+  damage: number; // 0-1, danni agli edifici urbani
+  construction: Construction | null;
   production: { unit: UnitTypeId; level: number; startTick: number; endTick: number } | null;
   /** Coda di produzione dopo quella attiva. Le risorse si pagano all'avvio. */
   queue: UnitTypeId[];
-  capturedTick: number; // -1 se mai conquistata
 }
 
 export interface UnitStack {
@@ -87,24 +102,57 @@ export type ArmyOrder =
   | { kind: 'move' } // raggiunge la destinazione; entra in province nemiche e le conquista
   | { kind: 'attackArmy'; targetId: ArmyId }
   | { kind: 'attackProvince'; provinceId: ProvinceId }
-  | { kind: 'patrol'; center: LngLat } // solo aerei/navi
+  | { kind: 'defend'; since: number } // trincerata: la difesa cresce col tempo da `since` (tick)
+  | { kind: 'join'; targetId: ArmyId } // raggiunge un'altra armata e vi si unisce
+  | { kind: 'retreat' } // ripiega verso una posizione amica
+  | { kind: 'patrol'; center: LngLat; radiusKm: number }
   | { kind: 'strike'; targetId?: ArmyId; provinceId?: ProvinceId } // sortita aerea
   | { kind: 'return' };
 export type Stance = 'hold' | 'return_fire' | 'fire_at_will' | 'aggressive';
 
 export interface MovementLeg {
-  to: NodeId | null; // null = punto libero (volo, arresto a metà)
+  to: NodeId | null; // null = punto libero
   edge: EdgeId | null;
   mode: 'land' | 'sea' | 'port' | 'air';
   points: LngLat[];
   km: number;
-  speed: number; // km/h effettivi su questo tratto
+  speed: number; // km/h medi effettivi su questo tratto
+  /** Velocità di ogni segmento di `points` (lunghezza points.length - 1) quando varia: terreno, decollo, virate. */
+  speeds?: number[];
 }
 export interface Movement {
   legs: MovementLeg[]; // legs[0] è il tratto in corso
   progressKm: number; // percorsi sul tratto in corso
   arrivalTick: number;
   destination: { provinceId?: ProvinceId; pos: LngLat };
+}
+
+export interface RoutePoint { pos: LngLat; cityId?: CityId; label?: string }
+/** Rotta a tappe assegnata a un'armata: il motore la segue da solo e ricalcola i percorsi quando serve. */
+export interface ArmyRoute {
+  name?: string;
+  points: RoutePoint[];
+  next: number; // indice della prossima tappa
+  loop: boolean;
+  /** blocked: nessun percorso o serve una decisione (`reason`); il motore ritenta ogni ora. */
+  status: 'active' | 'paused' | 'blocked';
+  reason?: string;
+}
+export interface SavedRoute { id: string; owner: NationId; name: string; points: RoutePoint[]; loop: boolean }
+
+export type AirPhase = 'ready' | 'refuelling' | 'preparing' | 'takeoff' | 'cruise' | 'station' | 'approach' | 'landing';
+export interface AirState {
+  phase: AirPhase;
+  fuel: number; // 0-1, comanda il velivolo con meno autonomia
+  /** Tick di fine della fase a terra (rifornimento o preparazione); 0 se non applicabile. */
+  readyTick: number;
+}
+
+export interface Sighting { armyId: ArmyId; owner: NationId; domain: Domain; leadUnit: UnitTypeId | null; size: number; pos: LngLat; heading: number; tick: number }
+export interface NationIntel {
+  sightings: Record<ArmyId, Sighting>;
+  /** Ultimo tick in cui la provincia è stata osservata. Assente = mai: territorio sconosciuto. */
+  seen: Record<ProvinceId, number>;
 }
 
 export interface Army {
@@ -119,6 +167,9 @@ export interface Army {
   provinceId: ProvinceId | null; // provincia in cui si trova
   movement: Movement | null;
   order: ArmyOrder;
+  route: ArmyRoute | null;
+  /** Solo aviazione. */
+  air: AirState | null;
   stance: Stance;
   embarked: boolean; // truppe di terra su trasporti
   /** Aerei: base (provincia o portaerei). */

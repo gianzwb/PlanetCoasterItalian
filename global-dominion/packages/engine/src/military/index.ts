@@ -1,5 +1,6 @@
 // Modulo militare: esercito, movimento, combattimento, visibilità. Regole e tabelle in docs/MILITARY.md.
-import { TICKS_PER_HOUR, UNITS, haversineKm, type Army, type GameState, type NationId, type ProvinceId, type UnitTypeId } from '@gd/shared';
+import { buildingLevel } from '../core/helpers.ts';
+import { TICKS_PER_HOUR, UNITS, haversineKm, type Army, type CityId, type GameState, type NationId, type ProvinceId, type UnitTypeId } from '@gd/shared';
 import type { Ctx, EngineSystem } from '../core/context.ts';
 import { militaryAi } from '../ai/military/index.ts';
 import { evacuate, goHome, patrolRound, runGauntlet } from './air.ts';
@@ -23,7 +24,7 @@ function heal(ctx: Ctx, a: Army): void {
   const p = a.provinceId ? ctx.state.provinces[a.provinceId] : undefined, home = !!p && friends(ctx, a.owner, p.owner);
   const base = a.domain === 'land' ? 'army_base' : a.domain === 'air' ? 'air_base' : 'naval_base';
   let k = home || a.base?.carrierId ? HEAL_HOME : HEAL_FIELD;
-  if (home) k += HEAL_HOSPITAL * (p.buildings.hospital ?? 0) * (1 - p.buildingDamage) + HEAL_BASE * (p.buildings[base] ?? 0) * (1 - p.buildingDamage);
+  if (home) k += HEAL_HOSPITAL * buildingLevel(ctx, p.id, 'hospital') * (1 - p.buildingDamage) + HEAL_BASE * buildingLevel(ctx, p.id, base) * (1 - p.buildingDamage);
   for (const u of a.units) { const max = u.count * statOf(u).hp; if (u.hp < max) u.hp = Math.min(max, Math.round((u.hp + (max * k) / 24) * 1000) / 1000); }
 }
 /** Condotta aggressiva: attacca di propria iniziativa il nemico visibile più vicino, se le forze lo consentono. */
@@ -86,7 +87,7 @@ const engine: EngineSystem = {
   },
   daily(ctx) {
     const s = ctx.state, fighting = new Set(Object.values(s.battles).map((b) => b.provinceId));
-    for (const id in s.provinces) { const p = s.provinces[id]!; if (p.buildingDamage > 0 && !fighting.has(id)) p.buildingDamage = Math.max(0, Math.round((p.buildingDamage - 0.08) * 1e4) / 1e4); }
+    for (const id in s.provinces) { const p = s.provinces[id]!; if (fighting.has(id)) continue; if (p.buildingDamage > 0) p.buildingDamage = Math.max(0, Math.round((p.buildingDamage - 0.08) * 1e4) / 1e4); for (const c of ctx.world.province(id).cityIds) { const x = s.cities[c]!; if (x.damage > 0) x.damage = Math.max(0, Math.round((x.damage - 0.08) * 1e4) / 1e4); } }
   },
   onProvinceCaptured(ctx, id, _from, to) { newEpoch(ctx); evacuate(ctx, id, to); touch(ctx.state); },
   onNationDefeated(ctx, n) { for (const id in ctx.state.armies) { const a = ctx.state.armies[id]; if (a?.owner === n) removeArmy(ctx, a); } },
@@ -95,7 +96,8 @@ export const militarySystems: EngineSystem[] = [engine, militaryAi];
 
 const MAX_JOIN = 10;
 /** Crea unità in una provincia (o le unisce alla guarnigione ferma compatibile). Usata dalla produzione. */
-export function spawnUnit(ctx: Ctx, nation: NationId, province: ProvinceId, type: UnitTypeId, level: number, count = 1): Army {
+export function spawnUnit(ctx: Ctx, nation: NationId, province: ProvinceId, type: UnitTypeId, level: number, count = 1, cityId?: CityId): Army {
+  void cityId; // TODO gameplay: schierare nella città e non nel centro della provincia
   const def = UNITS[type], st = ctx.world.province(province);
   let node = st.landNode;
   if (def.domain === 'sea') node = st.portNode ?? ctx.world.nearestNode(st.center, ['sea'])!.id;

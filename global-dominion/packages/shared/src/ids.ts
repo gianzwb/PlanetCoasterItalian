@@ -1,6 +1,7 @@
 /** Identificatori condivisi. Ogni id è una stringa stabile e serializzabile. */
 export type NationId = string; // ISO 3166-1 alpha-3, es. "ITA"
 export type ProvinceId = string; // "<NAZIONE>-<nn>", es. "ITA-03"
+export type CityId = string; // "<PROVINCIA>-c<n>", es. "ITA-03-c1"
 export type ArmyId = string;
 export type BattleId = string;
 export type NodeId = number; // indice in NavGraph.nodes

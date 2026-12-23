@@ -1,5 +1,5 @@
 import {
-  RESOURCE_IDS, UNITS, relationKey, type Coalition, type GameState, type NationId, type ProvinceId, type Relation, type ResourceBundle, type Resources, type TreatyType, type UnitTypeId,
+  RESOURCE_IDS, UNITS, relationKey, type BuildingId, type Coalition, type GameState, type NationId, type ProvinceId, type Relation, type ResourceBundle, type Resources, type TreatyType, type UnitTypeId,
 } from '@gd/shared';
 import type { Ctx } from './context.ts';
 
@@ -49,6 +49,12 @@ export function unitLevel(s: GameState, nation: NationId, type: UnitTypeId): num
   return 0;
 }
 
+/** Livello di un edificio nella provincia: territorio o, per gli edifici urbani, la città che ne ha il livello più alto. */
+export function buildingLevel(ctx: Pick<Ctx, 'world' | 'state'>, id: ProvinceId, b: BuildingId): number {
+  let l = ctx.state.provinces[id]?.buildings[b] ?? 0;
+  for (const c of ctx.world.provinces.get(id)?.cityIds ?? []) l = Math.max(l, ctx.state.cities[c]?.buildings[b] ?? 0);
+  return l;
+}
 /** Cambia proprietario e avvisa tutti i sistemi. Unico punto autorizzato a modificare `owner`. */
 export function captureProvince(ctx: Ctx, provinceId: ProvinceId, to: NationId): void {
   const p = ctx.state.provinces[provinceId];
@@ -56,7 +62,8 @@ export function captureProvince(ctx: Ctx, provinceId: ProvinceId, to: NationId):
   const from = p.owner;
   p.owner = to;
   p.capturedTick = ctx.state.tick;
-  p.construction = null; p.production = null; p.queue = [];
+  p.construction = null;
+  for (const c of ctx.world.province(provinceId).cityIds) { const x = ctx.state.cities[c]!; x.construction = null; x.production = null; x.queue = []; }
   for (const s of ctx.systems) s.onProvinceCaptured?.(ctx, provinceId, from, to);
   if (ctx.state.nations[from]?.alive && !provincesOf(ctx.state, from).length) {
     ctx.state.nations[from]!.alive = false;

@@ -23,7 +23,7 @@ describe('avvio della partita', () => {
   const e = game();
   it('assegna edifici coerenti con città, porto e aeroporto', () => {
     for (const p of e.world.data.provinces) {
-      const b = e.state.provinces[p.id]!.buildings;
+      const b = { ...e.state.provinces[p.id]!.buildings, ...(p.cityIds[0] ? e.state.cities[p.cityIds[0]]!.buildings : {}) };
       if (p.isCity) expect(b.army_base).toBeGreaterThan(0); else expect(Object.keys(b)).toHaveLength(0);
       if (b.naval_base) expect(p.portNode).toBeDefined();
       if (b.air_base) expect(p.hasAirport).toBe(true);
@@ -101,25 +101,25 @@ describe('contabilità', () => {
 describe('costruzioni', () => {
   it('valida con messaggi chiari', () => {
     const e = game();
-    expect(errorOf(e, { type: 'build', provinceId: 'AAA-03', building: 'industry' })).toMatch(/città/);
-    expect(errorOf(e, { type: 'build', provinceId: 'AAA-02', building: 'naval_base' })).toMatch(/portuale/);
-    expect(errorOf(e, { type: 'build', provinceId: 'BBB-01', building: 'bunker' })).toMatch(/controllo/);
+    expect(errorOf(e, { type: 'build', site: { provinceId: 'AAA-03' }, building: 'army_base' })).toMatch(/città/);
+    expect(errorOf(e, { type: 'build', site: { cityId: 'AAA-02-c1' }, building: 'naval_base' })).toMatch(/portuale/);
+    expect(errorOf(e, { type: 'build', site: { provinceId: 'BBB-01' }, building: 'bunker' })).toMatch(/controllo/);
     e.state.nations.AAA!.resources.money = 0;
-    expect(errorOf(e, { type: 'build', provinceId: 'AAA-02', building: 'industry' })).toMatch(/insufficienti.*denaro/);
+    expect(errorOf(e, { type: 'build', site: { provinceId: 'AAA-02' }, building: 'industry' })).toMatch(/insufficienti.*denaro/);
     e.state.provinces['AAA-02']!.buildings.bunker = 3;
-    expect(errorOf(e, { type: 'build', provinceId: 'AAA-02', building: 'bunker' })).toMatch(/massimo/);
+    expect(errorOf(e, { type: 'build', site: { provinceId: 'AAA-02' }, building: 'bunker' })).toMatch(/massimo/);
   });
   it('completa nei tempi, applica il livello e rimborsa in parte se annullata', () => {
     const e = game(); rich(e);
     const n = e.state.nations.AAA!, p = e.state.provinces['AAA-02']!, was = p.buildings.industry ?? 0, cost = BUILDINGS.industry.cost(was + 1);
-    expect(run(e, { type: 'build', provinceId: p.id, building: 'industry' }).ok).toBe(true);
+    expect(run(e, { type: 'build', site: { provinceId: p.id }, building: 'industry' }).ok).toBe(true);
     expect(n.resources.money).toBe(100_000 - cost.money!);
-    expect(errorOf(e, { type: 'build', provinceId: p.id, building: 'bunker' })).toMatch(/già in corso/);
+    expect(errorOf(e, { type: 'build', site: { provinceId: p.id }, building: 'bunker' })).toMatch(/già in corso/);
     const left = p.construction!.endTick - e.state.tick;
     e.step(left - 1); expect(p.construction).not.toBeNull();
     e.step(1); expect(p.construction).toBeNull(); expect(p.buildings.industry).toBe(was + 1);
     expect(e.state.events.some((x) => x.type === 'buildingCompleted' && x.provinceId === p.id)).toBe(true);
-    const m = n.resources.money; run(e, { type: 'build', provinceId: p.id, building: 'bunker' }); run(e, { type: 'cancelBuild', provinceId: p.id });
+    const m = n.resources.money; run(e, { type: 'build', site: { provinceId: p.id }, building: 'bunker' }); run(e, { type: 'cancelBuild', site: { provinceId: p.id } });
     expect(n.resources.money).toBeLessThan(m); expect(n.resources.money).toBeCloseTo(m - BUILDINGS.bunker.cost(1).money! * 0.1, 0);
   });
 });
@@ -128,36 +128,36 @@ describe('produzione', () => {
   const inf: UnitTypeId = 'infantry';
   it('valida città, porto, ricerca, basi e risorse', () => {
     const e = game(); rich(e);
-    expect(errorOf(e, { type: 'produce', provinceId: 'AAA-03', unit: inf })).toMatch(/città/);
-    expect(errorOf(e, { type: 'produce', provinceId: 'AAA-02', unit: 'corvette' })).toMatch(/porto/);
-    expect(errorOf(e, { type: 'produce', provinceId: 'AAA-01', unit: 'stealth_bomber' })).toMatch(/ricerca necessaria/);
-    e.state.provinces['AAA-02']!.buildings.army_base = 0;
-    expect(errorOf(e, { type: 'produce', provinceId: 'AAA-02', unit: 'recon_vehicle' })).toMatch(/Base dell'esercito/);
+    expect(errorOf(e, { type: 'produce', cityId: 'AAA-03-c1', unit: inf })).toMatch(/città/);
+    expect(errorOf(e, { type: 'produce', cityId: 'AAA-02-c1', unit: 'corvette' })).toMatch(/porto/);
+    expect(errorOf(e, { type: 'produce', cityId: 'AAA-01-c1', unit: 'stealth_bomber' })).toMatch(/ricerca necessaria/);
+    e.state.cities['AAA-02-c1']!.buildings.army_base = 0;
+    expect(errorOf(e, { type: 'produce', cityId: 'AAA-02-c1', unit: 'recon_vehicle' })).toMatch(/Base dell'esercito/);
     e.state.nations.AAA!.resources.manpower = 0;
-    expect(errorOf(e, { type: 'produce', provinceId: 'AAA-01', unit: inf })).toMatch(/manodopera/);
+    expect(errorOf(e, { type: 'produce', cityId: 'AAA-01-c1', unit: inf })).toMatch(/manodopera/);
   });
   it('produce, avanza la coda pagando all’avvio e crea le unità', () => {
     const e = game(); rich(e);
-    const n = e.state.nations.AAA!, p = e.state.provinces['AAA-01']!, cost = unitCost(inf, unitLevel(e.state, 'AAA', inf)).money!;
+    const n = e.state.nations.AAA!, p = e.state.cities['AAA-01-c1']!, cost = unitCost(inf, unitLevel(e.state, 'AAA', inf)).money!;
     const count = () => Object.values(e.state.armies).filter((a) => a.owner === 'AAA').reduce((s, a) => s + a.units.reduce((x, u) => x + (u.type === inf ? u.count : 0), 0), 0), was = count();
-    for (let i = 0; i < 3; i++) expect(run(e, { type: 'produce', provinceId: p.id, unit: inf }).ok).toBe(true);
+    for (let i = 0; i < 3; i++) expect(run(e, { type: 'produce', cityId: p.id, unit: inf }).ok).toBe(true);
     expect(p.queue).toHaveLength(2); expect(n.resources.money).toBe(100_000 - cost);
     e.step(produceDuration(e.ctx, 'AAA', p, inf)); expect(count()).toBe(was + 1); expect(p.queue).toHaveLength(1); expect(p.production).not.toBeNull();
-    expect(run(e, { type: 'cancelProduction', provinceId: p.id, index: 1 }).ok).toBe(true); expect(p.queue).toHaveLength(0);
-    const m = n.resources.money; expect(run(e, { type: 'cancelProduction', provinceId: p.id, index: 0 }).ok).toBe(true);
+    expect(run(e, { type: 'cancelProduction', cityId: p.id, index: 1 }).ok).toBe(true); expect(p.queue).toHaveLength(0);
+    const m = n.resources.money; expect(run(e, { type: 'cancelProduction', cityId: p.id, index: 0 }).ok).toBe(true);
     expect(n.resources.money).toBeCloseTo(m + cost * 0.9, -1); expect(p.production).toBeNull();
-    expect(errorOf(e, { type: 'cancelProduction', provinceId: p.id, index: 0 })).not.toBe('');
+    expect(errorOf(e, { type: 'cancelProduction', cityId: p.id, index: 0 })).not.toBe('');
   });
   it('la coda attende le risorse e poi riparte da sola', () => {
-    const e = game(); rich(e); const n = e.state.nations.AAA!, p = e.state.provinces['AAA-01']!;
-    run(e, { type: 'produce', provinceId: p.id, unit: inf }); run(e, { type: 'produce', provinceId: p.id, unit: inf });
+    const e = game(); rich(e); const n = e.state.nations.AAA!, p = e.state.cities['AAA-01-c1']!;
+    run(e, { type: 'produce', cityId: p.id, unit: inf }); run(e, { type: 'produce', cityId: p.id, unit: inf });
     p.production!.endTick = e.state.tick + 1; n.resources.manpower = 0; e.step(1);
     expect(p.production).toBeNull(); expect(p.queue).toHaveLength(1);
     n.resources.manpower = 50_000; e.step(30); expect(p.production).not.toBeNull();
   });
   it('la carenza di denaro rallenta gli stabilimenti', () => {
-    const e = game(); rich(e); const p = e.state.provinces['AAA-01']!;
-    run(e, { type: 'produce', provinceId: p.id, unit: inf }); const end = p.production!.endTick;
+    const e = game(); rich(e); const p = e.state.cities['AAA-01-c1']!;
+    run(e, { type: 'produce', cityId: p.id, unit: inf }); const end = p.production!.endTick;
     e.state.nations.AAA!.shortages = ['money']; e.state.nations.AAA!.resources.money = 0; e.state.nations.AAA!.income.money = 0;
     const a = Object.values(e.state.armies).find((x) => x.owner === 'AAA')!; a.units[0]!.count = 3000;
     e.step(60); expect(p.production!.endTick).toBeGreaterThan(end);
@@ -186,7 +186,7 @@ describe('ricerca', () => {
   });
   it('i laboratori accelerano', () => {
     const e = game(), slow = researchDuration(e.ctx, 'AAA', 'eco:tax:2');
-    for (const id of ownedProvinces(e.state, 'AAA')) e.state.provinces[id]!.buildings.research_lab = 3;
+    for (const id of ownedProvinces(e.state, 'AAA').flatMap((x) => e.world.province(x).cityIds)) e.state.cities[id]!.buildings.research_lab = 3;
     expect(researchDuration(e.ctx, 'AAA', 'eco:tax:2')).toBeLessThan(slow * 0.85);
   });
 });

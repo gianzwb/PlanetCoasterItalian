@@ -38,8 +38,11 @@ function play(): void {
   const act = (c: Command) => { const m = me.resources.money, r = e.dispatch(human, c); if (r.ok) spent[c.type] = (spent[c.type] ?? 0) + m - me.resources.money; else { const k = /Servono|insufficient|non bastano|mancano/i.test(r.error ?? '') ? r.error!.replace(/[\d.,’' ]+/g, ' ').slice(0, 50) : 'altro'; blocked[k] = (blocked[k] ?? 0) + 1; } return r.ok; };
   for (const r of TRADABLE_IDS) { const cap = me.capacity[r], have = me.resources[r]; if (have > cap * 0.5) act({ type: 'marketSell', resource: r, amount: Math.floor(have - cap * 0.4) }); else if (have < cap * 0.06 && me.resources.money > 8000) act({ type: 'marketBuy', resource: r, amount: Math.floor(cap * 0.05) }); }
   if (me.research.length < me.researchSlots) for (const t of Object.values(TECHS)) if (!me.techs.includes(t.id) && t.requires.every((q) => me.techs.includes(q)) && act({ type: 'research', techId: t.id })) break;
-  for (const p of own) if (!p.construction) for (const b of ['industry', 'infrastructure', 'army_base'] as const) if ((p.buildings[b] ?? 0) < 3 && act({ type: 'build', provinceId: p.id, building: b })) break;
-  if (units(human) < start * 3) for (const p of own) if (!p.production && !p.queue.length) for (const u of (['mbt', 'multirole', 'infantry', 'frigate'] as const)) if (act({ type: 'produce', provinceId: p.id, unit: u })) break;
+  for (const p of own) {
+    if (!p.construction) for (const b of ['industry', 'infrastructure'] as const) if ((p.buildings[b] ?? 0) < 3 && act({ type: 'build', site: { provinceId: p.id }, building: b })) break;
+    for (const c of e.world.province(p.id).cityIds) if (!s.cities[c]!.construction && (s.cities[c]!.buildings.army_base ?? 0) < 3) act({ type: 'build', site: { cityId: c }, building: 'army_base' });
+  }
+  if (units(human) < start * 3) for (const p of own) for (const c of e.world.province(p.id).cityIds) if (!s.cities[c]!.production && !s.cities[c]!.queue.length) for (const u of (['mbt', 'multirole', 'infantry', 'frigate'] as const)) if (act({ type: 'produce', cityId: c, unit: u })) break;
 }
 report(0);
 /** Esito delle guerre (coppie di belligeranti): trattato se entrambi sopravvivono, crollo se uno scompare. */

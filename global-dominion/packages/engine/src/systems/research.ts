@@ -7,7 +7,7 @@ import { memory, notify, num, ownedProvinces, resourceName } from './memory.ts';
 /** Bonus complessivo di velocità: tecnologie, eventi e laboratori. */
 export function researchSpeed(ctx: Ctx, n: NationId): number {
   let labs = 0;
-  for (const id of ownedProvinces(ctx.state, n)) labs += ctx.state.provinces[id]!.buildings.research_lab ?? 0;
+  for (const id of ownedProvinces(ctx.state, n)) for (const c of ctx.world.province(id).cityIds) labs += ctx.state.cities[c]!.buildings.research_lab ?? 0;
   return Math.max(0.3, 1 + (ctx.state.nations[n]!.modifiers.researchSpeed ?? 0) + Math.min(BE.labResearchSpeedMax, labs * BE.labResearchSpeed));
 }
 export const researchDuration = (ctx: Ctx, n: NationId, id: TechId): number => Math.max(1, hours(TECHS[id]!.hours / researchSpeed(ctx, n)));

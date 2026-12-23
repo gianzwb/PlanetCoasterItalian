@@ -20,7 +20,7 @@
 - **Fluidità su dispositivi reali**: provato solo con rendering software, senza GPU. Pizzico e trascinamento non provati su un telefono vero.
 - **Salvataggi precedenti**: quelli creati prima di città, rotte e carburante restano in elenco ma non si possono riaprire.
 - **Deviazioni lunghe**: attorno a grandi laghi e golfi il percorso a terra può essere molto più lungo della linea d'aria (caso peggiore noto fra province confinanti: 554 km per 126).
-- **Bilanciamento**: due simulazioni di 45 giorni sulla mappa attuale (12 nazioni eliminate in ciascuna, 67–70% delle guerre chiuse con un trattato, 2,5 ms per tick), non partite con giocatori. Un giocatore passivo attaccato da una grande potenza viene sconfitto.
+- **Bilanciamento**: tre simulazioni di 45 giorni, una sola sui dati definitivi (9 nazioni eliminate, 82% delle guerre concluse chiuse con un trattato, 2,1 ms per tick; 12 e 67–70% nelle due sulla versione precedente della mappa), non partite con giocatori. Un giocatore passivo attaccato da una grande potenza viene sconfitto.
 - **IA e nebbia di guerra**: l'IA valuta la forza terrestre nemica senza il limite della nebbia.
 - **Docker**: file scritti ma immagine mai costruita (nessun demone disponibile).
 - **Pipeline cartografica**: ogni passo è stato eseguito, ma mai tutta di seguito da cache vuota.

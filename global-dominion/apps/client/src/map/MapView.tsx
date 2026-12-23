@@ -11,7 +11,7 @@ import { Fog } from './fog.ts';
 import { ProvinceLocator, cityFC, decode, navRoads, outline, provinceLabelFC, smooth, type Geometry, type Topology } from './geometry.ts';
 import { addImages } from './images.ts';
 import { bindHighlight, detachCamera, emitMenuNationPick, mapApi, replayCamera } from './mapApi.ts';
-import { CLOSE_PROTOCOL, EMPTY, FOG_LAYER, TILE_PROTOCOL, WORLD_BASE, buildStyle } from './style.ts';
+import { CLOSE_PROTOCOL, EMPTY, FOG_LAYER, TILE_PROTOCOL, GEO_EXT, WORLD_BASE, buildStyle } from './style.ts';
 import './map.css';
 
 setWorkerUrl(new URL(workerUrl, document.baseURI).href);
@@ -230,9 +230,9 @@ class MapController {
   }
 
   private async fill(source: string, file: string, times = 0): Promise<void> {
-    if (!times) { this.src(source).setData(`${WORLD_BASE}geo/${file}.geojson`); return; }
+    if (!times) { this.src(source).setData(`${WORLD_BASE}geo/${file}.${GEO_EXT}`); return; }
     try {
-      const fc = await json<GeoJSON.FeatureCollection>(`geo/${file}.geojson`); if (this.dead) return;
+      const fc = await json<GeoJSON.FeatureCollection>(`geo/${file}.${GEO_EXT}`); if (this.dead) return;
       for (const f of fc.features) {
         const g = f.geometry;
         if (g.type === 'LineString') g.coordinates = smooth(g.coordinates as LngLat[], times); else if (g.type === 'MultiLineString') g.coordinates = g.coordinates.map((l) => smooth(l as LngLat[], times));

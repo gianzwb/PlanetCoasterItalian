@@ -1,10 +1,11 @@
 // Trasforma apps/client/dist-packed-src  in dist-packed: poche centinaia di file invece di migliaia.
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const src = new URL('../apps/client/dist-packed-src', import.meta.url).pathname, out = new URL('../apps/client/dist-packed', import.meta.url).pathname;
 if (!existsSync(join(src, 'index.html'))) throw new Error('Eseguire prima la build');
 rmSync(out, { recursive: true, force: true }); mkdirSync(join(out, 't'), { recursive: true });
 cpSync(src, out, { recursive: true, filter: (f) => !/\/(tiles\/\d+|flags|world\/fonts)(\/|$)/.test(f.slice(src.length)) && !f.endsWith('.txt') });
+for (const f of readdirSync(join(out, 'world/geo'))) if (f.endsWith('.geojson')) renameSync(join(out, 'world/geo', f), join(out, 'world/geo', f.replace('.geojson', '.json')));
 const groups = new Map();
 const tiles = join(src, 'world/tiles');
 for (const z of readdirSync(tiles).filter((d) => /^\d+$/.test(d))) for (const x of readdirSync(join(tiles, z))) for (const f of readdirSync(join(tiles, z, x))) {

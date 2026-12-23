@@ -3,6 +3,8 @@ import type { ExpressionSpecification, FilterSpecification, LayerSpecification, 
 
 /** Radice dei dati statici, relativa alla pagina: funziona sotto qualunque sottocartella. */
 export const WORLD_BASE = new URL('world/', document.baseURI).href;
+/** Alcuni hosting rifiutano i .geojson: la build impacchettata li rinomina in .json. */
+export const GEO_EXT = import.meta.env.VITE_PACKED ? 'json' : 'geojson';
 export const TILE_PROTOCOL = 'gdtile';
 export const CLOSE_PROTOCOL = 'gdclose';
 export const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -130,7 +132,7 @@ export function buildStyle(tileSize: number): StyleSpecification {
       prov: geo(EMPTY, { maxzoom: 12 }), borders: geo(EMPTY, { maxzoom: 12, tolerance: .25 }), hl: geo(EMPTY), sel: geo(EMPTY), nav: geo(EMPTY), cities: geo(EMPTY), provlab: geo(EMPTY), ports: geo(EMPTY), buildings: geo(EMPTY),
       lakes: geo(EMPTY), rivers: geo(EMPTY), 'rivers-hi': geo(EMPTY), urban: geo(EMPTY), roads: geo(EMPTY), rails: geo(EMPTY), places: geo(EMPTY), 
       // un'unica tessera: le etichette su linea non vengono spezzate né ripetute ai bordi
-      labels: geo(`${WORLD_BASE}geo/labels.geojson`, { maxzoom: 0, tolerance: 0 }),
+      labels: geo(`${WORLD_BASE}geo/labels.${GEO_EXT}`, { maxzoom: 0, tolerance: 0 }),
     },
     layers,
   };

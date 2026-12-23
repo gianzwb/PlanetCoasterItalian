@@ -3,7 +3,7 @@ import { buildingLevel } from '../core/helpers.ts';
 import { TICKS_PER_HOUR, UNITS, haversineKm, type Army, type CityId, type GameState, type NationId, type ProvinceId, type UnitTypeId } from '@gd/shared';
 import type { Ctx, EngineSystem } from '../core/context.ts';
 import { militaryAi } from '../ai/military/index.ts';
-import { evacuate, goHome, patrolRound, runGauntlet } from './air.ts';
+import { airTick, evacuate } from './air.ts';
 import {
   addStacks, armyPower, createArmy, friends, isAlive, makeStack, markMoved, memory, newEpoch, phaseOf, report, statOf, strengthCache, touch, unitCount, type ArmyX,
 } from './armies.ts';
@@ -65,11 +65,8 @@ const engine: EngineSystem = {
     for (const a of list) {
       if (!isAlive(ctx, a)) continue;
       const ph = tick + phaseOf(a.id);
-      if (a.domain === 'air') {
-        if (!a.airborne) {
-          if (a.base?.carrierId) { const c = s.armies[a.base.carrierId]; if (c) a.pos = [c.pos[0], c.pos[1]]; }
-        } else if (a.movement) { if (ph % 3 === 0) runGauntlet(ctx, a); } else if (a.order.kind === 'patrol') { patrolRound(ctx, a); if (ph % 10 === 0 && isAlive(ctx, a)) runGauntlet(ctx, a); } else goHome(ctx, a);
-      } else {
+      if (a.domain === 'air') airTick(ctx, a, ph);
+      else {
         if (a.nextFireTick <= tick && ph % 5 === 0) rangedFire(ctx, a);
         if (a.order.kind === 'attackArmy' && ph % 10 === 0 && isAlive(ctx, a)) chase(ctx, a);
       }

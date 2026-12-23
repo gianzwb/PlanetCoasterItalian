@@ -50,6 +50,26 @@ export function remainingHours(a: Army): number {
   m.legs.forEach((l, i) => { h += legHours(l) - (i === 0 ? hoursAt(l, m.progressKm) : 0); });
   return h;
 }
+/** Ore per percorrere i primi `km` di un tratto con velocità variabile. */
+function hoursAlong(l: MovementLeg, km: number): number {
+  let h = 0, left = km;
+  for (let i = 1; i < l.points.length && left > 0; i++) { const d = Math.min(left, haversineKm(l.points[i - 1]!, l.points[i]!)); h += d / l.speeds![i - 1]!; left -= d; }
+  return h;
+}
+/** Avanza su un tratto a velocità variabile: km raggiunti e ore avanzate. */
+function glide(l: MovementLeg, km: number, dt: number): { km: number; rest: number } {
+  let at = 0;
+  for (let i = 1; i < l.points.length; i++) {
+    const d = haversineKm(l.points[i - 1]!, l.points[i]!), end = at + d;
+    if (end > km) {
+      const v = l.speeds![i - 1]!, h = (end - km) / v;
+      if (h > dt) return { km: km + dt * v, rest: 0 };
+      dt -= h; km = end;
+    }
+    at = end;
+  }
+  return { km: l.km, rest: dt };
+}
 export const ticksFor = (hours: number): number => Math.max(1, Math.ceil(hours * TICKS_PER_HOUR - 1e-6));
 export function reschedule(ctx: Ctx, a: Army): void { if (a.movement) a.movement.arrivalTick = ctx.state.tick + ticksFor(remainingHours(a)); }
 

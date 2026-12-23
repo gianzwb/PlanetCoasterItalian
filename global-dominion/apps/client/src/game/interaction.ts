@@ -28,9 +28,9 @@ export async function handleMapClick(hit: MapHit): Promise<void> {
     }
     const attack = s.mapMode === 'attack', target = targetOf(hit, armyIds, attack);
     const p = await s.query({ type: 'previewMove', armyIds, target, attack });
-    if (p.willDeclareWarOn) { s.setPreview({ ...p, attack }); pendingOrder = { armyIds, target, attack }; return; } // l'interfaccia chiede conferma
+    if (p.willDeclareWarOn || (p.ok && p.warning)) { s.setPreview({ ...p, attack, confirm: true }); pendingOrder = { armyIds, target, attack }; return; } // l'interfaccia chiede conferma
     const r = await s.command({ type: attack ? 'attack' : 'move', armyIds, target });
-    if (r.ok) { s.setMapMode('select'); if (p.warning) s.toast({ severity: 'warning', title: p.warning }); }
+    if (r.ok) s.setMapMode('select');
     return;
   }
   if (hit.armyIds.length) {
@@ -44,12 +44,12 @@ export async function handleMapClick(hit: MapHit): Promise<void> {
   s.clearSelection();
 }
 let pendingOrder: { armyIds: ArmyId[]; target: MoveTarget; attack: boolean } | null = null;
-/** Conferma l'ordine in sospeso che comporta una dichiarazione di guerra (preview.willDeclareWarOn). */
+/** Conferma o annulla l'ordine trattenuto (preview.confirm): dichiarazione di guerra oppure avviso prima della partenza. */
 export async function confirmPendingOrder(accept: boolean): Promise<void> {
   const s = useGame.getState(), o = pendingOrder, foe = s.preview?.willDeclareWarOn;
   pendingOrder = null; s.setPreview(null);
-  if (!accept || !o || !foe) return;
-  if (!(await s.command({ type: 'declareWar', target: foe })).ok) return;
+  if (!accept || !o) return;
+  if (foe && !(await s.command({ type: 'declareWar', target: foe })).ok) return;
   if ((await s.command({ type: o.attack ? 'attack' : 'move', armyIds: o.armyIds, target: o.target })).ok) s.setMapMode('select');
 }
 
@@ -66,7 +66,7 @@ export async function handleMapHover(hit: MapHit | null): Promise<void> {
     if (o && h && o.kind === h.kind && o.id === h.id && Math.abs(o.x - x) + Math.abs(o.y - y) < 4) return;
     return s.setHover(h);
   }
-  if ((s.mapMode !== 'move' && s.mapMode !== 'attack') || !s.selectedArmyIds.length || (s.preview?.willDeclareWarOn && pendingOrder)) return;
+  if ((s.mapMode !== 'move' && s.mapMode !== 'attack') || !s.selectedArmyIds.length || (s.preview?.confirm && pendingOrder)) return;
   if (!hit) { s.setPreview(null); return; }
   const now = performance.now();
   if (now - hoverAt < 120) return;

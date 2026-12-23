@@ -6,6 +6,7 @@ import { airAutonomy, condition, firesAtSurface, friends, isAlive, atWar, hasAir
 import { airReady, basePos, baseRoom, canStrike, inFerryRange, onStation } from '../../military/air.ts';
 import { envAt, forecast } from '../../military/combat.ts';
 import { afloat } from '../../military/movement.ts';
+import { edgeKm, pointOnEdge } from '../../military/statics.ts';
 import { detects } from '../../military/vision.ts';
 import { hostilePower, snapshot, type Snapshot } from './snapshot.ts';
 
@@ -26,6 +27,8 @@ interface Mind {
   orders: number; // ordini ancora disponibili in questo turno di pensiero
 }
 const idle = (a: ArmyX): boolean => !a.movement && !a.battleId;
+/** Ferma o in pattuglia: può ricevere un nuovo compito. */
+const spare = (a: ArmyX): boolean => !a.battleId && (!a.movement || a.order.kind === 'patrol');
 const provId = (m: Mind, i: number): ProvinceId => m.s.st.provs[i]!.id;
 const provOf = (m: Mind, a: ArmyX): number => (a.provinceId ? m.s.st.provIdx.get(a.provinceId)! : -1);
 const isFoe = (m: Mind, p: number): boolean => atWar(m.ctx, m.n, m.s.st.nationIds[m.s.owner[p]!]!);
@@ -54,13 +57,19 @@ function think(ctx: Ctx, s: Snapshot, ni: number): void {
 }
 
 /* ───────────── Ordine interno ───────────── */
-/** Riunisce le piccole armate ferme nello stesso luogo. */
+/** Riunisce le piccole armate ferme nella stessa provincia: se sono in città diverse si raggiungono marciando. */
 function tidy(m: Mind): void {
   const at = new Map<number, ArmyX[]>();
-  for (const a of m.land) if (idle(a) && a.node !== null && !a.embarked && !a.units.some((u) => u.type === 'special_forces')) { const l = at.get(a.node); if (l) l.push(a); else at.set(a.node, [a]); }
+  for (const a of m.land) {
+    const p = provOf(m, a);
+    if (p < 0 || !idle(a) || a.embarked || (a.order.kind === 'defend' && a.node === null) || a.units.some((u) => u.type === 'special_forces')) continue;
+    const l = at.get(p);
+    if (l) l.push(a); else at.set(p, [a]);
+  }
   for (const l of at.values()) {
     if (l.length < 2) continue;
-    l.sort((a, b) => unitCount(a) - unitCount(b));
+    // ci si raccoglie al centro amministrativo, dove si decide il controllo della provincia
+    l.sort((a, b) => Number(b.node !== null) - Number(a.node !== null) || unitCount(a) - unitCount(b));
     const pick = [l[0]!];
     let k = unitCount(l[0]!);
     for (const a of l.slice(1)) { const c = unitCount(a); if (k + c > MAX_STACK) break; pick.push(a); k += c; }
@@ -98,8 +107,8 @@ function peace(m: Mind): void {
   comeHome(m);
   for (const a of m.air) if (a.airborne && a.order.kind === 'patrol') m.ctx.dispatch(m.n, { type: 'returnToBase', armyIds: [a.id] });
   for (const a of m.sea) {
-    if (!idle(a) || m.orders <= 0) continue;
-    const port = a.node !== null && m.ctx.world.nodes[a.node]!.kind === 'port';
+    if (!spare(a) || m.orders <= 0) continue;
+    const port = !a.movement && a.node !== null && m.ctx.world.nodes[a.node]!.kind === 'port';
     if (!port) { m.orders--; m.ctx.dispatch(m.n, { type: 'returnToBase', armyIds: [a.id] }); } else if (m.ctx.rng() < 0.04) { // crociera di addestramento
       const e = m.ctx.world.adjacency[a.node!]!.find((x) => x.mode === 'sea');
       if (e) { m.orders--; m.ctx.dispatch(m.n, { type: 'move', armyIds: [a.id], target: { pos: m.ctx.world.nodes[e.a === a.node ? e.b : e.a]!.pos } }); }
@@ -195,7 +204,7 @@ function wage(m: Mind): void {
   for (const [p, l] of local) for (const a of l) {
     if (m.orders <= 3 || !a.units.every((u) => UNITS[u.type].category === 'support') || !a.units.some((u) => firesAtSurface(u.type))) continue;
     const f = list.find((x) => x.def > 0 && x.from.includes(p));
-    if (f && a.order.kind === 'idle') go(m, [a], f.target, true);
+    if (f && (a.order.kind === 'idle' || a.order.kind === 'defend')) go(m, [a], f.target, true);
   }
   // 3. riserve verso il fronte
   if (fronts.size) {
@@ -217,10 +226,48 @@ function wage(m: Mind): void {
     }
     m.mem.plan = fronts.size && m.tier > 2 ? null : m.mem.plan ?? null;
   }
+  dig(m, local, list);
   // 4. oltremare
   if (!fronts.size || (m.tier <= 2 && m.mem.plan)) invade(m, local);
   if (m.sea.length) navy(m, [...fronts.keys()]);
   if (m.air.length) airWar(m, list);
+}
+/** Chi resta davanti al nemico si trincera: uno al centro, gli altri ai varchi di confine sulle strade che portano da lui. */
+function dig(m: Mind, local: Map<number, ArmyX[]>, fronts: Front[]): void {
+  let digs = 8;
+  for (const f of fronts) {
+    if (f.def <= 0) continue;
+    for (const p of f.from) {
+      const l = isMine(m, p) ? (local.get(p) ?? []).filter((a) => idle(a) && a.units.some((u) => UNITS[u.type].category !== 'support')) : [];
+      let centre = l.some((a) => a.order.kind === 'defend' && a.node !== null);
+      for (const a of l) {
+        if (digs <= 0) return;
+        if (a.order.kind !== 'idle') continue;
+        const post = centre && m.orders > 1 ? borderPost(m, p, f.target) : null;
+        if (post) m.orders--;
+        if (!m.ctx.dispatch(m.n, { type: 'defend', armyIds: [a.id], ...(post ? { target: { pos: post } } : {}) }).ok) continue;
+        digs--;
+        if (a.node !== null && !a.movement) centre = true;
+      }
+    }
+  }
+}
+const posts = new WeakMap<object, Map<number, [number, number] | null>>();
+/** Ultimo punto in casa nostra della strada fra due centri confinanti: spesso un ponte o un passo. Dato statico. */
+function borderPost(m: Mind, p: number, q: number): [number, number] | null {
+  const { st } = m.s, world = m.ctx.world;
+  let c = posts.get(st);
+  if (!c) posts.set(st, (c = new Map()));
+  const key = p * st.provs.length + q, hit = c.get(key);
+  if (hit !== undefined) return hit;
+  const a = st.provs[p]!, b = st.provs[q]!, e = world.adjacency[a.landNode]!.find((x) => x.mode === 'land' && (x.a === b.landNode || x.b === b.landNode));
+  let out: [number, number] | null = null;
+  if (e && world.data.grid) {
+    const back = e.a !== a.landNode, total = edgeKm(e);
+    for (let km = 4; km < total; km += 4) { const x = pointOnEdge(st, e, back ? total - km : km).pos; if (world.provinceAt(x) !== a.id) break; if (km >= 15) out = [Math.round(x[0] * 1e4) / 1e4, Math.round(x[1] * 1e4) / 1e4]; }
+  }
+  c.set(key, out);
+  return out;
 }
 /** Si sgancia dalle battaglie perse. */
 function retreats(m: Mind): void {
@@ -298,8 +345,8 @@ function navy(m: Mind, front: number[]): void {
   const { ctx, s } = m, st = s.st, enemies: ArmyX[] = [];
   for (const f of m.foes) for (let i = s.byNation[st.nationIdx.get(f)!]!; i !== -1; i = s.nextNation[i]!) { const a = s.armies[i]!; if (isAlive(ctx, a) && afloat(a)) enemies.push(a); }
   for (const a of m.sea) {
-    if (!idle(a) || m.orders <= 1) continue;
-    const port = a.node !== null && ctx.world.nodes[a.node]!.kind === 'port';
+    if (!spare(a) || m.orders <= 1) continue;
+    const port = !a.movement && a.node !== null && ctx.world.nodes[a.node]!.kind === 'port';
     if (condition(a) < 0.55) { if (!port) { m.orders--; ctx.dispatch(m.n, { type: 'returnToBase', armyIds: [a.id] }); } continue; }
     if (a.units.every((u) => u.type === 'transport_ship')) continue;
     const mine = m.pow.get(a)!, reach = Math.min(OVERSEAS[m.tier]!, 3500);
@@ -314,7 +361,7 @@ function navy(m: Mind, front: number[]): void {
       if (v > bv) { bv = v; prey = e; }
     }
     if (prey && detects(ctx, m.n, prey)) { m.orders--; if (ctx.dispatch(m.n, { type: 'attack', armyIds: [a.id], target: { armyId: prey.id } }).ok) continue; }
-    if (a.order.kind === 'attackProvince' && ctx.rng() < 0.85) continue; // continua il bombardamento
+    if ((a.order.kind === 'attackProvince' || a.order.kind === 'patrol') && ctx.rng() < 0.85) continue; // continua il bombardamento o il blocco
     // 2. bombardamento costiero dove serve, altrimenti blocco di un porto nemico
     const range = maxRange(a);
     let goal = -1, gv = 0;

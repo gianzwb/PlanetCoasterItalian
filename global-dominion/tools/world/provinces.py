@@ -114,6 +114,23 @@ def river_lines():
     return _rivers
 
 
+def rounded(regions, step):
+    """Toglie i gradini della griglia a una partizione: ogni arco fra due nodi è ammorbidito a estremi fissi, poi le facce sono ricostruite. Il risultato resta senza buchi."""
+    frame = unary_union(regions).boundary
+    net = unary_union([g.boundary for g in regions]).difference(frame)
+    out = [frame]
+    for l in shapely.get_parts(shapely.line_merge(net)):
+        c = np.asarray(shapely.segmentize(l, step * 1.01).coords); ring = l.is_closed
+        for _ in range(9):
+            m = (np.roll(c[:-1], 1, 0) + 2 * c[:-1] + np.roll(c[:-1], -1, 0)) / 4 if ring else None
+            if ring: c = np.vstack([m, m[:1]])
+            else: c[1:-1] = (c[:-2] + 2 * c[1:-1] + c[2:]) / 4
+        out.append(shapely.LineString(c).simplify(step * .22))
+    faces = list(shapely.get_parts(shapely.polygonize([unary_union(out)]))); tree = STRtree(regions); own = [[] for _ in regions]
+    for f in faces: own[int(tree.nearest(f.representative_point()))].append(f)
+    return [unary_union(g) if g else MultiPolygon() for g in own]
+
+
 def split_unit(u, seeds, places):
     """Divide un'unità tra i semi (nome, lng, lat); con un intero li sceglie da sé (superficie e città). I confini seguono crinali e fiumi."""
     x0, y0, x1, y1 = u.geom.bounds
@@ -174,7 +191,7 @@ def split_unit(u, seeds, places):
     cells = defaultdict(list)
     for g, v in rasterio.features.shapes(lab, transform=tr): cells[int(v)].append(shape(g))
     keys = sorted(cells)
-    cov = shapely.coverage_simplify([unary_union(cells[i]) for i in keys], 0.042 * max(1, st) ** .5)
+    cov = rounded([unary_union(cells[i]) for i in keys], st / RES)
     pieces, left = [], u.geom
     for j, g in enumerate(cov):
         pieces += [(keys[j] - 1, p) for p in polys(shapely.make_valid(left.intersection(g)))]

@@ -82,10 +82,11 @@ export function unpack({ q, k, f }: Compact): GeoJSON.FeatureCollection {
   }) };
 }
 
-/** Media mobile a estremi fissi: toglie il dente di sega e conserva l'andamento. */
+/** Media mobile a estremi fissi: toglie il dente di sega e conserva l'andamento. Nessun punto si scosta più di 0,03°: gli angoli dei tratti lunghi e dritti restano al loro posto. */
 function soften(l: LngLat[]): LngLat[] {
+  const from = l;
   for (let k = 0; k < 3 && l.length > 2; k++) l = l.map((p, i) => (i === 0 || i === l.length - 1 ? p : [(l[i - 1]![0] + 2 * p[0] + l[i + 1]![0]) / 4, (l[i - 1]![1] + 2 * p[1] + l[i + 1]![1]) / 4]));
-  return l;
+  return l.map((p, i) => { const a = from[i]!, x = p[0] - a[0], y = p[1] - a[1], d = Math.hypot(x, y) / .03; return d > 1 ? [a[0] + x / d, a[1] + y / d] : p; });
 }
 
 /** Contorno delle province indicate: gli archi che hanno una sola delle due facce nell'insieme. */

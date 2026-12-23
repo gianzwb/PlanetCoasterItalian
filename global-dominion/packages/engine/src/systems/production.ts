@@ -7,7 +7,7 @@ import { buildingLevel, canAfford, missingResources, pay, refund, unitLevel } fr
 import type { CommandResult, Resources } from '../core/types.ts';
 import { spawnUnit } from '../military/index.ts';
 import { slowdown } from './economy.ts';
-import { bundleText, memory, notify, num, provinceList, resourceName } from './memory.ts';
+import { bundleText, cityList, memory, notify, num, provinceList, resourceName } from './memory.ts';
 
 export const MAX_QUEUE = 5;
 const MIN_MORALE_OCCUPIED = 30;
@@ -201,17 +201,16 @@ export const productionSystem: EngineSystem = {
   tick(ctx) {
     const s = ctx.state;
     for (const p of provinceList(s)) if (p.construction && s.tick >= p.construction.endTick) finishWorks(ctx, { provinceId: p.id });
-    for (const id in s.cities) {
-      const c = s.cities[id]!;
-      if (c.construction && s.tick >= c.construction.endTick) finishWorks(ctx, { cityId: id });
+    for (const c of cityList(s)) {
+      if (c.construction && s.tick >= c.construction.endTick) finishWorks(ctx, { cityId: c.id });
       const j = c.production;
       if (j && s.tick >= j.endTick) {
         c.production = null;
-        const owner = s.provinces[c.provinceId]!.owner, st = ctx.world.city(id), army = spawnUnit(ctx, owner, c.provinceId, j.unit, j.level, 1, id);
+        const owner = s.provinces[c.provinceId]!.owner, st = ctx.world.city(c.id), army = spawnUnit(ctx, owner, c.provinceId, j.unit, j.level, 1, c.id);
         const day = memory(s).day.produced, key = `${owner}|${j.unit}`;
         day[key] = (day[key] ?? 0) + 1;
         notify(ctx, [owner], {
-          type: 'unitProduced', severity: 'good', title: `${UNITS[j.unit].name}: nuova unità a ${st.name}`, provinceId: c.provinceId, armyId: army.id, pos: st.pos, data: { unit: j.unit, level: j.level, cityId: id },
+          type: 'unitProduced', severity: 'good', title: `${UNITS[j.unit].name}: nuova unità a ${st.name}`, provinceId: c.provinceId, armyId: army.id, pos: st.pos, data: { unit: j.unit, level: j.level, cityId: c.id },
         });
         advanceQueue(ctx, c);
       }
@@ -220,8 +219,7 @@ export const productionSystem: EngineSystem = {
   hourly(ctx) {
     const s = ctx.state;
     for (const p of provinceList(s)) if (p.construction) p.construction.endTick += Math.round(30 * slowdown(s.nations[p.owner]!));
-    for (const id in s.cities) {
-      const c = s.cities[id]!;
+    for (const c of cityList(s)) {
       if (!c.construction && !c.production && !c.queue.length) continue;
       const slow = Math.round(30 * slowdown(s.nations[s.provinces[c.provinceId]!.owner]!));
       const ruins = Math.round(30 * DAMAGE_SLOWDOWN * c.damage); // fabbriche e linee elettriche colpite

@@ -67,8 +67,8 @@ function Playing() {
 }
 /** Un solo suggerimento alla volta, a mappa libera. */
 function Hint() {
-  const on = useUi((s) => s.prefs.tutorial), setPrefs = useUi((s) => s.setPrefs), done = useSteps((s) => s.done), ordering = useGame((s) => s.mapMode !== 'select'), next = STEPS.find((s) => !done.includes(s.id));
-  if (!on || !next || ordering) return null;
+  const on = useUi((s) => s.prefs.tutorial), setPrefs = useUi((s) => s.setPrefs), done = useSteps((s) => s.done), ordering = useGame((s) => s.mapMode !== 'select'), layout = useLayout(), legend = useUi((s) => s.prefs.legend), strategic = useGame((s) => s.mapStyle === 'strategic'), next = STEPS.find((s) => !done.includes(s.id));
+  if (!on || !next || ordering || (strategic && legend && layout !== 'desktop')) return null; // sul telefono il posto è della legenda
   return (
     <div className="absolute bottom-3 left-3 max-w-[min(21rem,calc(100%-5rem))]"><div className="plate a-fade pointer-events-auto flex items-start border-l-[3px] border-l-amber">
       <button type="button" className="min-w-0 flex-1 py-2 pl-3 text-left" onClick={() => useGame.getState().openPanel('help')}><span className="block text-[0.82rem] leading-none text-dim">Primi passi, {STEPS.indexOf(next) + 1} di {STEPS.length}</span><span className="cond mt-1 flex items-center gap-1.5 text-[1.12rem] font-semibold leading-tight"><Icon name="target" size={16} className="text-amber2" />{next.title}</span><span className="mt-0.5 block leading-snug text-dim">{next.hint}</span></button>

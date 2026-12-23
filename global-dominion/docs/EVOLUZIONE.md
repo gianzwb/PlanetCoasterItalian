@@ -20,9 +20,9 @@ Secondo ciclo di sviluppo. Si **estende** il gioco esistente: niente riscritture
 |---|---|---|
 | 1 | Coste senza sbordi | test di `tools/world`, ispezione ravvicinata (vedi `docs/MAP.md`) |
 | 2 | Confini provinciali precisi | test di `tools/world` sulla topologia condivisa |
-| 3 | Province distinte dalle città | e2e `mappa`: 2.622 province, 2.235 città, pannelli distinti |
+| 3 | Province distinte dalle città | e2e `mappa`: 2.625 province, 2.235 città, pannelli distinti |
 | 4 | Città selezionabili a zoom intermedio | e2e `mappa`: clic a 11 px dal centro, zoom 5,2 |
-| 5 | Province senza città | 1.138 rurali (43%) |
+| 5 | Province senza città | 1.143 rurali (43%) |
 | 6 | Modalità politica | e2e `mappa`: identica dopo il ritorno |
 | 7 | Modalità strategica | e2e `mappa`: colori cambiati e configurabili, proprietari invariati |
 | 8 | Truppe su coordinate intermedie | e2e `mobilita`: arrivo sul punto ordinato |

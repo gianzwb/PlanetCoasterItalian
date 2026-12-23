@@ -184,8 +184,23 @@ def spine(g, nchar, tight=.8):
     return [(float(p[0] / k), float(p[1])) for p in pts], None, min(L, th * nchar * .75)
 
 
+# Nomi geografici che Natural Earth dà solo in inglese.
+GEO_IT = {
+    'Long Island Sound': 'Stretto di Long Island', 'Visayan Sea': 'Mare di Visayan', 'Samar Sea': 'Mare di Samar', 'Salish Sea': 'Mare dei Salish', 'Prince ALbert Sound': 'Stretto del Principe Alberto',
+    'Queen Charlotte Sound': 'Stretto della Regina Carlotta', 'Goldsmith Channel': 'Canale Goldsmith', 'Robeson Channel': 'Canale di Robeson', 'Horn Plateau': 'Altopiano di Horn', 'Front Range': 'Catena Frontale',
+    'Guinea Highlands': 'Altopiano della Guinea', 'Blue Mountains': 'Monti Azzurri', 'Black Hills': 'Colline Nere', 'Hasa Plain': "Pianura di al-Hasa", 'Naga Hills': 'Colline Naga', 'Chin Hills': 'Colline Chin',
+    'Plateau Fraser': 'Altopiano Fraser', 'Crystal Mountains': 'Monti di Cristallo', 'Central Highlands': 'Altopiani centrali', 'Plateau Brasiliano': 'Altopiano del Brasile', 'Nullarbor Plain': 'Pianura di Nullarbor',
+    "North Slope dell'Alaska": "Versante nord dell'Alaska", 'Channel Islands': 'Isole del Canale', 'Blue Mountain Peak': 'Picco delle Montagne Blu', 'Paropamisus Range': 'Paropamiso', 'Salmon River Mountains': 'Monti del Salmon River',
+    'Long Island': 'Long Island',
+}
+GEO_RULES = [(r'(.+) Sound$', r'Stretto di \1'), (r'(.+) Bay$', r'Baia di \1'), (r'(.+) Basin$', r'Bacino di \1'), (r'(.+) Mountains$', r'Monti \1'), (r'(.+) Mountain$', r'Monte \1'), (r'(.+) Range$', r'Monti \1'), (r'(.+) Islands$', r'Isole \1'), (r'(.+) Island$', r'Isola \1')]
+def geo_it(name):
+    if name in GEO_IT: return GEO_IT[name]
+    for a, b in GEO_RULES:
+        if re.match(a, name): return re.sub(a, b, name)
+    return name
 def sent(s):
-    s = san((s or '').strip()); return s[:1].upper() + s[1:]
+    s = san((s or '').strip()); return geo_it(s[:1].upper() + s[1:])
 
 
 def build():

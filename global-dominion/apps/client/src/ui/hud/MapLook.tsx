@@ -9,7 +9,7 @@ import { UNSEEN_SHADE, mix } from '../../map/strategic.ts';
 export type ColorKey = Exclude<keyof StrategicColors, 'ownNational'>;
 export const LOOK: { key: ColorKey; name: string; hint: string }[] = [
   { key: 'own', name: 'Il tuo territorio', hint: 'Province che controlli' }, { key: 'ally', name: 'Alleati', hint: 'Coalizione e accordi militari' }, { key: 'neutral', name: 'Neutrali', hint: 'Nazioni con cui sei in pace' },
-  { key: 'enemy', name: 'Nemici', hint: 'Nazioni in guerra con te' }, { key: 'unknown', name: 'Più scuro: mai osservato', hint: 'Il colore del rapporto, scurito finché non osservi il territorio' }, { key: 'uncontrolled', name: 'Senza controllo', hint: 'Territorio di nessuna nazione attiva' },
+  { key: 'enemy', name: 'Nemici', hint: 'Nazioni in guerra con te' }, { key: 'unknown', name: 'Mai osservato', hint: 'Il colore del rapporto, scurito finché non osservi il territorio' }, { key: 'uncontrolled', name: 'Senza controllo', hint: 'Territorio di nessuna nazione attiva' },
 ];
 export function useOwnColor(): string { return useGame((s) => (s.strategicColors.ownNational ? s.nationById[s.playerNationId ?? '']?.color ?? s.strategicColors.own : s.strategicColors.own)); }
 export function toggleMapStyle(): void { const s = useGame.getState(); s.setMapStyle(s.mapStyle === 'strategic' ? 'political' : 'strategic'); }

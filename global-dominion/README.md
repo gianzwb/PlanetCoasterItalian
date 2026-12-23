@@ -1,6 +1,6 @@
 # Global Dominion
 
-Strategia geopolitica e militare in tempo reale, per browser (desktop e smartphone). 186 nazioni, 2.622 province e 2.235 città su confini reali, 36 tipi di unità, economia, ricerca, diplomazia e IA.
+Strategia geopolitica e militare in tempo reale, per browser (desktop e smartphone). 186 nazioni, 2.625 province e 2.235 città su confini reali, 36 tipi di unità, economia, ricerca, diplomazia e IA.
 
 ## Avvio
     npm install

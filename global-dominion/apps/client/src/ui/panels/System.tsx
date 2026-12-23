@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AUDIO_CHANNELS, audio, type AudioChannel } from '../../audio/index.ts';
 import { deleteSave, listSaves, readSave, serverAvailable, serverUrl, setServerSync, writeSave } from '../../game/saves.ts';
-import { useGame } from '../../game/store.ts';
+import { DEFAULT_STRATEGIC, useGame, type MapStyle } from '../../game/store.ts';
+import { LOOK } from '../hud/MapLook.tsx';
 import { tickToDay, type SaveMeta } from '@gd/shared';
 import { STEPS, useSteps } from '../lib/tutorial.ts';
 import { ask, useUi, type NotifyLevel, type Prefs } from '../lib/ui.ts';
@@ -59,25 +60,44 @@ export function SettingsPanel() {
   return (
     <Panel label="Impostazioni" title="Impostazioni" icon="settings" width={440} sheet="full" onClose={close} onBack={back}>
       <H>Audio</H><Switch label="Audio attivo" on={!muted} onChange={(v) => { audio.setMuted(!v); setMuted(!v); }} />{AUDIO_CHANNELS.map((c) => <Volume key={c} c={c} muted={muted} />)}
+      <MapLook />
       <H>Interfaccia</H>
       <div className="flex items-center justify-between gap-3 py-1"><span className="font-medium">Dimensione del testo</span><Segmented className="w-52" label="Dimensione del testo" value={prefs.scale} onChange={set('scale')} options={[{ id: 0.9, label: 'Piccola' }, { id: 1, label: 'Media' }, { id: 1.15, label: 'Grande' }]} /></div>
       <Switch label="Riduci animazioni" on={prefs.reduceMotion} onChange={set('reduceMotion')} /><Switch label="Mostra i primi passi" hint="Un suggerimento alla volta durante la partita." on={prefs.tutorial} onChange={set('tutorial')} />
       <H>Notifiche</H><Segmented<NotifyLevel> label="Notifiche" value={prefs.notify} onChange={set('notify')} options={[{ id: 'all', label: 'Tutte' }, { id: 'important', label: 'Importanti' }, { id: 'none', label: 'Nessuna' }]} />
-      <Switch label="Pausa sugli allarmi" hint="A velocità superiore a 1x il tempo si ferma se ti dichiarano guerra o perdi una provincia." on={prefs.pauseOnDanger} onChange={set('pauseOnDanger')} />
+      <Switch label="Pausa sugli allarmi" hint="A velocità superiore a 1× il tempo si ferma se ti dichiarano guerra o perdi una provincia." on={prefs.pauseOnDanger} onChange={set('pauseOnDanger')} />
       <H>Salvataggi</H><Switch label="Copia sul server" hint={sync ? (server === 'ok' ? 'Server raggiungibile: i salvataggi vengono copiati anche lì.' : server === 'off' ? 'Server non raggiungibile: i salvataggi restano su questo dispositivo.' : 'Verifica del server.') : 'Facoltativa. Senza, i salvataggi restano su questo dispositivo.'} on={sync} onChange={(v) => { setServerSync(v); setSync(v); }} />
     </Panel>
   );
 }
 
-const KEYS: [string, string][] = [['Spazio', 'Pausa e ripresa'], ['1 – 4', 'Velocità 1x, 2x, 4x, 8x'], ['M', 'Muovi le armate selezionate'], ['A', 'Attacca'], ['P', 'Pattuglia (aerei e navi)'], ['S', 'Ferma'], ['C', 'Vai alla capitale'], ['Esc', 'Annulla ordine o chiudi'], ['Maiusc + clic', 'Aggiungi alla selezione'], ['Maiusc + trascina', 'Seleziona un’area']];
+/** Colori della mappa: politica o strategica, con tinte a scelta. */
+function MapLook() {
+  const style = useGame((s) => s.mapStyle), c = useGame((s) => s.strategicColors), setStyle = useGame((s) => s.setMapStyle), set = useGame((s) => s.setStrategicColors), custom = JSON.stringify(c) !== JSON.stringify(DEFAULT_STRATEGIC);
+  return <>
+    <H>Mappa</H>
+    <Segmented<MapStyle> label="Colori della mappa" testid="look" value={style} onChange={setStyle} options={[{ id: 'political', label: 'Politica' }, { id: 'strategic', label: 'Strategica' }]} />
+    <p className="mt-1 text-[0.84rem] leading-snug text-dim">{style === 'political' ? 'Ogni nazione ha il proprio colore.' : 'I territori hanno il colore del loro rapporto con te.'}</p>
+    <h4 className="mt-3 font-medium">Colori della mappa strategica</h4>
+    <Switch label="Usa il colore nazionale" hint="Per il tuo territorio, al posto del colore qui sotto." on={c.ownNational} onChange={(v) => set({ ownNational: v })} />
+    <ul className="grid grid-cols-2 gap-x-4">{LOOK.map((l) => { const off = l.key === 'own' && c.ownNational; return <li key={l.key}><label className={cx('flex min-h-11 items-center gap-2.5', off ? 'opacity-45' : 'cursor-pointer')} title={l.hint}><input type="color" className="swatch" data-testid={`color-${l.key}`} disabled={off} value={c[l.key]} onChange={(e) => set({ [l.key]: e.target.value })} /><span className="min-w-0 leading-tight">{l.name}</span></label></li>; })}</ul>
+    <Btn className="mt-1" data-testid="color-reset" disabled={!custom} onClick={() => set(null)}>Ripristina i colori</Btn>
+  </>;
+}
+
+const KEYS: [string, string][] = [['Spazio', 'Pausa e ripresa'], ['0', 'Velocità 0,5×'], ['1 – 4', 'Velocità 1×, 2×, 4×, 8×'], ['V', 'Mappa politica o strategica'], ['C', 'Vai alla capitale'], ['M', 'Sposta le armate selezionate'], ['A', 'Attacca'], ['D', 'Difendi: trincera dove si trova'], ['P', 'Pattuglia'], ['R', 'Crea o modifica una rotta'], ['G', 'Raggruppa'], ['T', 'Ritira'], ['B', 'Rientra alla base'], ['S', 'Ferma'], ['Canc', 'Elimina la tappa scelta'], ['Esc', 'Annulla ordine o chiudi'], ['Maiusc + clic', 'Aggiungi alla selezione'], ['Maiusc + trascina', 'Seleziona un’area']];
 const RULES: [IconName, string, ReactNode][] = [
   ['star', 'Come si vince', 'Ogni provincia vale punti vittoria, le capitali di più. Vince la nazione, o la coalizione, che raggiunge il traguardo indicato nella barra in alto.'],
   ['money', 'Economia', 'Le province producono ogni giorno risorse in base a tipo, morale e industria. Unità ed edifici consumano: se una risorsa finisce, efficienza e morale calano.'],
-  ['recruiting_office', 'Mobilitazione', 'La fanteria nasce negli uffici reclutamento, i veicoli nelle basi militari, i velivoli nelle basi aeree, le navi in quelle navali. I livelli migliori vanno prima ricercati.'],
+  ['province', 'Province e città', 'La provincia è il territorio: dà risorse, si conquista occupandone il centro e ospita industria, strade e bunker. Le città stanno dentro le province: producono unità e ospitano basi, ospedali e laboratori. Una provincia rurale non ha città.'],
+  ['recruiting_office', 'Mobilitazione', 'Si produce solo nelle città. La fanteria nasce negli uffici reclutamento, i veicoli nelle basi militari, i velivoli nelle basi aeree, le navi in quelle navali. I livelli migliori vanno prima ricercati.'],
   ['attack', 'Combattimento', 'Ogni unità è forte contro alcuni bersagli e debole contro altri: guarda la sua scheda. Terreno, bunker, morale e livello spostano l’esito. L’artiglieria colpisce da lontano senza subire risposta.'],
+  ['route', 'Rotte a tappe', 'Un’armata può seguire da sola una serie di tappe, anche a ciclo. Le tappe si aggiungono toccando la mappa, si trascinano, si riordinano e si cambiano durante la marcia. Una rotta salvata vale per qualunque armata.'],
   ['captured', 'Occupazione', 'Una provincia passa di mano quando truppe di terra ne raggiungono il centro senza più difensori. Navi e aerei non conquistano. Il morale dei territori occupati parte basso: lascia una guarnigione.'],
-  ['eye', 'Nebbia di guerra', 'Vedi solo ciò che le tue unità, le province e gli alleati osservano. Il radar segnala contatti lontani senza rivelarne la composizione.'],
-  ['anchor', 'Mare e cieli', 'Le truppe si imbarcano da sole passando da un porto, ma in mare sono vulnerabili. Gli aerei operano entro il proprio raggio e tornano alla base.'],
+  ['eye', 'Nebbia di guerra', 'Vedi solo ciò che le tue unità, le province e gli alleati osservano. Il radar segnala contatti lontani senza rivelarne la composizione. Un’armata persa di vista resta segnata come ultimo avvistamento: la posizione non è aggiornata.'],
+  ['anchor', 'Mare', 'Le truppe si imbarcano da sole passando da un porto, ma in mare sono vulnerabili.'],
+  ['airport', 'Aviazione', 'Gli aerei volano alla velocità di crociera, consumano carburante e devono tornare a una base per rifornirsi. Prima di partire controlla la quota di carburante che resta al ritorno. Ogni sortita richiede preparazione.'],
+  ['layers', 'Mappa strategica', 'Il pulsante a strati, tra i comandi della mappa, colora i territori in base al rapporto con te invece che per nazione. I colori si scelgono in Impostazioni.'],
 ];
 export function HelpPanel() {
   const { close, back } = useHost(), done = useSteps((s) => s.done), reset = useSteps((s) => s.reset), [tab, setTab] = useState<'steps' | 'rules' | 'keys'>('steps'), next = STEPS.find((s) => !done.includes(s.id));

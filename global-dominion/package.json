@@ -1,0 +1,24 @@
+{
+  "name": "global-dominion",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "dev": "npm run dev -w @gd/client",
+    "build": "npm run build -w @gd/client",
+    "build:packed": "VITE_PACKED=1 npm run build -w @gd/client -- --outDir dist-packed-src --emptyOutDir && node tools/pack.mjs",
+    "preview": "npm run preview -w @gd/client",
+    "server": "npm run start -w @gd/server",
+    "typecheck": "tsc -p packages/shared --noEmit && tsc -p packages/engine --noEmit && tsc -p apps/client --noEmit && tsc -p apps/server --noEmit",
+    "test": "vitest run",
+    "e2e": "node e2e/run.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.23.0",
+    "typescript": "^7.1.0",
+    "vitest": "^5.1.0"
+  }
+}

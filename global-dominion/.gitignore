@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-packed/
+.cache/
+*.log
+*.sqlite
+*.sqlite-*
+e2e/out/
+.env
+dist-packed-src/

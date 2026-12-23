@@ -1,0 +1,228 @@
+"""Geometrie per il rendering: topologia delle province (due livelli), fiumi, laghi, strade, città minori, etichette."""
+import gzip, pickle, unicodedata
+from collections import defaultdict
+import numpy as np
+import shapely
+from PIL import Image
+from shapely.geometry import shape, Point, LineString, MultiPolygon, mapping, box
+from shapely.ops import linemerge, unary_union
+from shapely.strtree import STRtree
+from common import *
+from config import *
+from glyphs import san
+
+GEO = OUT / 'geo'
+WORLD = None
+
+
+def write(name, obj):
+    GEO.mkdir(parents=True, exist_ok=True)
+    s = json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode()
+    (GEO / name).write_bytes(s)
+    print(f'  {name}: {len(s) / 1e6:.2f} MB, gzip {len(gzip.compress(s, 6)) / 1e6:.2f} MB')
+
+
+def fc(feats): return {'type': 'FeatureCollection', 'features': feats}
+
+
+def rc(c, n=3):
+    if not len(c): return []
+    if isinstance(c[0], (int, float)): return [round(c[0], n), round(c[1], n)]
+    o = [q for q in (rc(q, n) for q in c) if q]
+    return [q for i, q in enumerate(o) if i == 0 or q != o[i - 1] or len(o) < 3] if o and isinstance(o[0][0], float | int) else o
+
+
+def feat(g, n=3, **p):
+    m = mapping(g); return {'type': 'Feature', 'properties': p, 'geometry': {'type': m['type'], 'coordinates': rc(m['coordinates'], n)}}
+
+
+def topology(name, geoms, tol, q):
+    """Archi condivisi quantizzati a 1/q di grado, con le province a sinistra e a destra (-1 = mare o terra neutrale)."""
+    cov = shapely.coverage_simplify(geoms, tol)
+    rings = []  # (provincia, poligono, anello) in interi
+    for i, g in enumerate(cov):
+        ps = [p for p in getattr(g, 'geoms', [g]) if p.geom_type == 'Polygon' and not p.is_empty]
+        mx = max(p.area for p in ps)
+        for k, p in enumerate(ps):
+            if p.area < tol * tol * 1.5 and p.area < mx: continue  # isolotti invisibili a questa scala
+            for j, r in enumerate([p.exterior, *p.interiors]):
+                # interno sempre a sinistra: esterni antiorari, fori orari
+                ccw = shapely.is_ccw(r); co = np.asarray(r.coords)[:-1]
+                if ccw != (j == 0): co = co[::-1]
+                c = np.round(co * q).astype(int)
+                keep = np.any(c != np.roll(c, 1, 0), 1); c = c[keep]
+                if len(c) >= 3: rings.append((i, k, j, [tuple(v) for v in c.tolist()]))
+    nb = defaultdict(set)
+    for _, _, _, c in rings:
+        n = len(c)
+        for t in range(n): nb[c[t]].add(frozenset((c[t - 1], c[(t + 1) % n])))
+    junc = {v for v, s in nb.items() if len(s) > 1}
+    arcs, sides, ids = [], [], {}
+    provs = [[] for _ in geoms]; polyidx = {}
+    for i, k, j, c in rings:
+        n = len(c); cuts = [t for t in range(n) if c[t] in junc]
+        if not cuts:
+            t = min(range(n), key=lambda t: c[t]); cuts = [t]
+        ref = []
+        for a, b in zip(cuts, cuts[1:] + [cuts[0] + n]):
+            seg = [c[t % n] for t in range(a, b + 1)]
+            key = tuple(seg); rev = key[::-1]
+            if rev in ids: x = ids[rev]; sides[x][1] = i; ref.append(~x)
+            elif key in ids: x = ids[key]; sides[x][1] = i; ref.append(x)
+            else: ids[key] = len(arcs); ref.append(len(arcs)); arcs.append(seg); sides.append([i, -1])
+        if j == 0 or (i, k) not in polyidx: polyidx[(i, k)] = len(provs[i]); provs[i].append([])
+        provs[i][polyidx[(i, k)]].append(ref)
+    flat = []
+    for s in arcs:
+        o = [s[0][0], s[0][1]]
+        for t in range(1, len(s)): o += [s[t][0] - s[t - 1][0], s[t][1] - s[t - 1][1]]
+        flat.append(o)
+    write(name, {'q': q, 'provinces': provs, 'arcs': flat, 'sides': sides})
+    print('   archi', len(arcs), 'vertici', sum(len(a) for a in arcs))
+
+
+def spine(g, nchar, tight=.8):
+    """Curva dolce lungo l'asse principale di un'area, per disporvi un nome. Restituisce punti e lunghezza utile in gradi."""
+    b = max(getattr(g, 'geoms', [g]), key=lambda p: p.area)
+    k = math.cos(math.radians(b.centroid.y))
+    s = shapely.transform(b, lambda c: np.column_stack([c[:, 0] * k, c[:, 1]]))
+    x0, y0, x1, y1 = s.bounds; st = max(x1 - x0, y1 - y0) / 60 or .01
+    X, Y = np.meshgrid(np.arange(x0 + st / 2, x1, st), np.arange(y0 + st / 2, y1, st)); m = shapely.contains_xy(s, X, Y)
+    P = np.column_stack([X[m], Y[m]])
+    if len(P) < 12: c = b.representative_point(); return None, (c.x, c.y), 0
+    c = P.mean(0); u, w, vt = np.linalg.svd(P - c, full_matrices=False); ax = vt[0] * (1 if vt[0][0] >= 0 else -1)
+    ratio = w[0] / max(w[1], 1e-9)
+    ang = math.atan2(ax[1], ax[0]) * min(1, max(0, (ratio - 1.12) / .8)); ang = max(-1.15, min(1.15, ang))
+    ax = np.array([math.cos(ang), math.sin(ang)]); nx = np.array([-ax[1], ax[0]])
+    t, v = (P - c) @ ax, (P - c) @ nx
+    lo, hi = np.percentile(t, 4), np.percentile(t, 96)
+    co = np.polyfit(t, v, 2) if ratio > 1.3 else np.array([0, 0, np.median(v[np.abs(t - np.median(t)) < st * 8])])
+    co[0] = np.clip(co[0], -.5 / (hi - lo), .5 / (hi - lo))
+    mid, L = (lo + hi) / 2, (hi - lo) * tight
+    # spessore disponibile lungo la curva
+    dv = np.abs(v - np.polyval(co, t)); th = 2 * np.percentile(dv[np.abs(t - mid) < L / 2], 70) if (np.abs(t - mid) < L / 2).any() else st
+    T = np.linspace(mid - L * .9, mid + L * .9, 13)  # più lunga del testo: MapLibre scarta i nomi che non entrano
+    pts = [(c + ax * a + nx * np.polyval(co, a)) for a in T]
+    return [(float(p[0] / k), float(p[1])) for p in pts], None, min(L, th * nchar * .75)
+
+
+def sent(s):
+    s = san((s or '').strip()); return s[:1].upper() + s[1:]
+
+
+def build():
+    global WORLD
+    WORLD = json.load(open(OUT / 'world.json')); F = pickle.load(open(WORK / 'final.pkl', 'rb')); G = F['geoms']; W = WORLD
+    lakes = [(shape(f['geometry']), f['properties']) for f in load_ne('ne_10m_lakes') if f['geometry']]
+    # i grandi laghi restano fuori dalla tinta politica
+    big = unary_union([g for g, p in lakes if (p['scalerank'] or 0) <= 1 and g.area > .35])
+    print('topologia'); topology('topology.json', G, .022, 500); topology('topology-hi.json', G, .0035, 2000)
+
+    # ── laghi e fiumi ──
+    write('lakes.geojson', fc([feat(g.simplify(.004), r=int(p['scalerank'] or 0)) for g, p in lakes if g.area > 2e-3]))
+    riv = [(shape(f['geometry']), f['properties']) for f in load_ne('ne_10m_rivers_lake_centerlines') if f['geometry']]
+    lo, hi = [], []
+    for g, p in [(g, p) for g, p in riv if not g.is_empty]:
+        r = int(p['scalerank'] or 0); nm = RIVER_IT.get(p.get('name_en')) or RIVER_IT.get(p.get('name')) or sent(p.get('name') or ''); nm = '' if '?' in nm else ' '.join(nm.split())
+        (lo if r <= 5 else hi).append(feat(g.simplify(.012 if r <= 5 else .006), r=r, name=nm))
+    write('rivers.geojson', fc(lo)); write('rivers-hi.geojson', fc(hi))
+
+    # ── copertura del suolo per le trame ravvicinate ──
+    import rasterio.features
+    from rasterio.transform import from_origin
+    from scipy import ndimage as ndi
+    t = np.load(WORK / 'terrain.npy'); f = 3
+    ok = (np.load(WORK / 'land.npy') > 0) & (np.load(WORK / 'lake.npy') == 0)
+    lab = {0: 'field', 1: 'forest', 2: 'forest', 3: 'rock', 4: 'desert', 5: 'jungle', 6: 'tundra'}
+    ne = np.load(WORK / 'ne2.npy').astype(np.int16); gr = ne[1] - ne[0]
+    t = np.where((t == 2) & (gr < 12), np.where(gr < -6, 4, 0), t)  # colline: secondo la vegetazione
+    H, Wd = GH // f, GW // f
+    dens = {k: ndi.gaussian_filter(((t == k) & ok).reshape(H, f, Wd, f).mean((1, 3)).astype(np.float32), 1.6) for k in (0, 1, 2, 3, 4, 5, 6)}
+    # tre canali (campi, alberi, sabbia) in un'immagine piccola: il resto è roccia. La costa resta alle tessere.
+    ch = [dens[0], dens[1] + dens[2] + dens[5], dens[4]]
+    tot = sum(dens.values()) + 1e-3
+    im = np.stack([ndi.zoom(np.where(tot > .02, c / tot, 0), .5, order=1) for c in ch], -1)
+    im = np.stack([ndi.grey_dilation(im[..., i], (5, 5)) for i in range(3)], -1)
+    Image.fromarray((np.clip(im, 0, 1) * 255).astype(np.uint8)).save(GEO / 'cover.webp', quality=82, method=6)
+    print('  cover.webp', im.shape, (GEO / 'cover.webp').stat().st_size)
+
+    # ── strade secondarie: solo quelle lontane dagli assi del grafo (già disegnati dal client) ──
+    nav = [LineString(e['geom']) for e in W['nav']['edges'] if e['mode'] == 'land' and max(abs(a[0] - b[0]) for a, b in zip(e['geom'], e['geom'][1:])) < 180]
+    nt = STRtree(nav); cls = {'Major Highway': 0, 'Beltway': 0, 'Secondary Highway': 1, 'Bypass': 1}
+    grp = defaultdict(list)
+    for f in load_ne('ne_10m_roads'):
+        c = cls.get(f['properties']['type'])
+        if c is None or not f['geometry']: continue
+        g = shape(f['geometry']); near = nt.query(g, 'dwithin', .045)
+        if len(near): g = g.difference(shapely.union_all([shapely.buffer(nav[k].intersection(box(*g.buffer(.2).bounds)), .042, quad_segs=2) for k in near]))
+        for q in getattr(g, 'geoms', [g]):
+            if q.length > .12: grp[c, int(q.centroid.x // 12), int(q.centroid.y // 12)].append(q)
+    rd = []
+    for (c, _, _), l in grp.items():
+        m = linemerge(l)
+        for q in getattr(m, 'geoms', [m]):
+            if q.length > .16: rd.append(feat(q.simplify(.008), c=c))
+    write('roads.geojson', fc(rd))
+    rl = defaultdict(list)
+    for f in load_ne('ne_10m_railroads'):
+        if f['geometry'] and (f['properties']['scalerank'] or 9) <= 6:
+            for q in getattr(shape(f['geometry']), 'geoms', [shape(f['geometry'])]): rl[int(q.centroid.x // 12), int(q.centroid.y // 12)].append(q)
+    write('rails.geojson', fc([feat(q.simplify(.012)) for l in rl.values() for q in getattr(linemerge(l), 'geoms', [linemerge(l)]) if q.length > .35]))
+
+    # ── aree urbane ──
+    write('urban.geojson', fc([feat(shape(f['geometry']).simplify(.004), a=round(f['properties']['area_sqkm'])) for f in load_ne('ne_10m_urban_areas') if f['geometry'] and f['properties']['area_sqkm'] > 9]))
+
+    # ── città minori, aeroporti, porti ──
+    tree = STRtree(G); main = {(p['cityName']) for p in W['provinces']}; feats = []
+    cs = np.array([p['center'] for p in W['provinces']])
+    for f in load_ne('ne_10m_populated_places'):
+        p = f['properties']; xy = f['geometry']['coordinates']
+        if (np.abs(cs - xy).max(1) < .06).any(): continue
+        pop = p['POP_MAX'] or 0
+        feats.append({'type': 'Feature', 'properties': {'k': 'town', 'name': san(p['NAME_IT'] or p['NAME']), 'pop': pop}, 'geometry': {'type': 'Point', 'coordinates': rnd(xy)}})
+    for f in load_ne('ne_10m_airports'):
+        p = f['properties']; mil = 'military' in (p['type'] or ''); xy = f['geometry']['coordinates']
+        feats.append({'type': 'Feature', 'properties': {'k': 'air', 'mil': int(mil), 'r': p['scalerank'], 'a': (hash(p['iata_code'] or p['name'] or '') if False else sum(map(ord, p['name'] or 'x')) * 37) % 180}, 'geometry': {'type': 'Point', 'coordinates': rnd(xy)}})
+    for f in load_ne('ne_10m_ports'):
+        feats.append({'type': 'Feature', 'properties': {'k': 'port', 'r': f['properties']['scalerank']}, 'geometry': {'type': 'Point', 'coordinates': rnd(f['geometry']['coordinates'])}})
+    write('places.geojson', fc(feats))
+
+    # ── etichette ──
+    lab = []
+    byn = defaultdict(list)
+    for p in W['provinces']: byn[p['nationId']].append(p['index'])
+    for n in W['nations']:
+        bb = n['bbox']; c = n['center']; name = san(n['name'].upper())
+        diag = max(bb[2] - bb[0], (bb[3] - bb[1]))
+        gs = [G[i].simplify(.03) for i in byn[n['id']] if hav(W['provinces'][i]['label'], c) < diag * 111 * .75 or n['id'] == 'RUS']
+        u = shapely.union_all(gs) if gs else G[byn[n['id']][0]]
+        if n['id'] == 'USA': u = u.intersection(box(-126, 24, -66, 50))
+        if n['id'] == 'RUS': u = u.intersection(box(30, 41, 179, 74))
+        pts, pt, L = spine(u, len(name))
+        k = L * math.cos(0) * 512 / 360 / (len(name) * .72 + .5) if L else 0
+        k = max(k, .25)
+        g = {'type': 'LineString', 'coordinates': rc(pts)} if pts else {'type': 'Point', 'coordinates': rnd(pt)}
+        lab.append({'type': 'Feature', 'properties': {'k': 'nation', 'id': n['id'], 'name': name, 's': round(k, 3)}, 'geometry': g})
+    def area(g, kind, name, rank, sp=1.0, tight=.75):
+        pts, pt, L = spine(g, len(name) * sp, tight)
+        if not pts: return
+        lab.append({'type': 'Feature', 'properties': {'k': kind, 'name': name, 'r': rank, 's': round(min(L * 512 / 360 / (len(name) * .62 * sp + .5), 14), 3)}, 'geometry': {'type': 'LineString', 'coordinates': rc(pts)}})
+    for f in load_ne('ne_10m_geography_marine_polys'):
+        p = f['properties']; nm = sent(p.get('name_it') or p.get('name'))
+        if p['featurecla'] in ('river', 'reef') or not nm or p['name'] in ('SOUTHERN OCEAN',): continue
+        if p['name'] == 'North Pacific Ocean': nm = 'Oceano Pacifico'
+        g = shape(f['geometry']);
+        area(g, 'ocean' if p['featurecla'] == 'ocean' else 'sea', nm, p['scalerank'], 1.45 if p['scalerank'] <= 1 else 1.15, .62)
+    for f in load_ne('ne_10m_geography_regions_polys'):
+        p = f['properties']; c = p['FEATURECLA']; nm = sent(p.get('NAME_IT') or p.get('NAME'))
+        kind = {'Range/mtn': 'range', 'Desert': 'desert', 'Plateau': 'land', 'Plain': 'land', 'Basin': 'land', 'Lowland': 'land', 'Island': 'island', 'Island group': 'island', 'Peninsula': 'land', 'Wetlands': 'land', 'Delta': 'land'}.get(c)
+        if not kind or not nm or p['SCALERANK'] > 6 or nm in ('Penisola iberica', 'Pianura nordeuropea', 'Western Plateau', 'Central Lowlands', 'Punjab') or shape(f['geometry']).centroid.y < -60: continue
+        area(shape(f['geometry']), kind, nm, p['SCALERANK'], 1.1, .85)
+    for f in load_ne('ne_10m_geography_regions_elevation_points'):
+        p = f['properties']
+        if p['featurecla'] == 'mountain' and p['scalerank'] <= 7: lab.append({'type': 'Feature', 'properties': {'k': 'peak', 'name': sent(p['name_it'] or p['name']), 'e': int(p['elevation']), 'r': p['scalerank']}, 'geometry': {'type': 'Point', 'coordinates': rnd(f['geometry']['coordinates'])}})
+    write('labels.geojson', fc(lab))
+    for old in ('cover.geojson',): (GEO / old).unlink(missing_ok=True)
+
+
+if __name__ == '__main__': build()

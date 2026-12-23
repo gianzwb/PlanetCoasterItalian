@@ -1,0 +1,6 @@
+{
+  "name": "@gd/server", "version": "0.1.0", "private": true, "type": "module",
+  "scripts": { "start": "tsx src/main.ts" },
+  "dependencies": { "@gd/engine": "*", "@gd/shared": "*", "pg": "^8.23.0", "ws": "^8.23.0" },
+  "devDependencies": { "@types/pg": "^8.0.0", "@types/ws": "^8.0.0" }
+}

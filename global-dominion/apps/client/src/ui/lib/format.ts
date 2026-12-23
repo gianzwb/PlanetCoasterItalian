@@ -73,3 +73,5 @@ export const plural = (n: number, one: string, many: string): string => `${num(n
 export const asset = (path: string): string => new URL(path, document.baseURI).href;
 /** Minuscole senza accenti, per le ricerche. */
 export const fold = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** I salvataggi di una versione precedente restano in elenco, ma si possono solo eliminare. */
+export const usable = (m: object & { compatible?: boolean }): boolean => m.compatible !== false;

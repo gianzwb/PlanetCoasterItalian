@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { UNIT_TYPE_IDS, UNITS, type ProvinceId, type UnitTypeId } from '@gd/shared';
 import { createMiniWorld } from '@gd/shared/testing';
 import { GameEngine } from '../../src/index.ts';
-import { full, game, hp, ok, put, putAtSea, war } from './util.ts';
+import { full, game, hp, ok, paint, put, putAtSea, war } from './util.ts';
 
 type Mix = [UnitTypeId, number, number?][];
 /** Duello fra AAA (attacca) e BBB (difende) su un terreno scelto. */
 function duel(att: Mix, def: Mix, terrain: 'plains' | 'forest' | 'mountains' | 'urban' = 'plains', ticks = 6000) {
   const w = createMiniWorld();
-  for (const p of w.provinces) if (p.id === 'BBB-02') { p.terrain = terrain; p.cityTier = 1; }
+  paint(w, terrain, 'BBB-02');
+  for (const p of w.provinces) if (p.id === 'BBB-02') p.cityTier = 1;
   const e = game({ world: w });
   for (const p of Object.values(e.state.provinces)) p.buildings = {};
   war(e, 'AAA', 'BBB');

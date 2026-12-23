@@ -2,7 +2,8 @@
 import { TARGET_CLASSES, TICKS_PER_HOUR, UNITS, haversineKm, type Army, type Battle, type LngLat, type NationId, type NationState, type ProvinceId, type TargetClass, type Terrain, type UnitStack } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { aircraftOn, atWar, effective, firesAtSurface, friends, isAlive, isStealth, markList, maxRange, report, runtime, statOf, touch, type ArmyX } from './armies.ts';
-import { CONTACT_LAND, CONTACT_SEA, afloat, hostilesNear, reschedule, tryCapture } from './movement.ts';
+import { CONTACT_LAND, CONTACT_SEA, afloat, hostilesNear, occupy, reschedule, tryCapture } from './movement.ts';
+import { terrainAt } from './statics.ts';
 import { detects } from './vision.ts';
 
 export const ROUND = TICKS_PER_HOUR;
@@ -14,14 +15,22 @@ export const BUILDING = CLS.building;
 export type Power = Float64Array;
 
 export interface Env { terrain: Terrain | null; bunker: number }
+/** Entro questa distanza dal centro (o da una città) i bunker difendono in pieno; altrove restano opere sparse. */
+const FORT_KM = 15;
 /** Condizioni sul posto per chi difende. */
 export function envAt(ctx: Ctx, d: ArmyX): Env {
   if (afloat(d) || d.airborne) return { terrain: null, bunker: 0 };
-  const leg = d.movement?.legs[0], edge = leg?.edge ?? d.at?.edge ?? null;
-  if (d.node === null && edge !== null) return { terrain: ctx.world.edges[edge]!.terrain, bunker: 0 };
-  if (!d.provinceId) return { terrain: null, bunker: 0 };
-  const st = ctx.world.province(d.provinceId), p = ctx.state.provinces[d.provinceId]!;
-  return { terrain: st.isCity && st.cityTier >= 2 ? 'urban' : st.terrain, bunker: friends(ctx, d.owner, p.owner) ? (p.buildings.bunker ?? 0) * (1 - 0.6 * p.buildingDamage) : 0 };
+  const terrain = terrainAt(ctx.world, d.pos, d.provinceId), p = d.provinceId ? ctx.state.provinces[d.provinceId] : undefined, level = p?.buildings.bunker ?? 0;
+  if (!p || !level || !friends(ctx, d.owner, p.owner)) return { terrain, bunker: 0 };
+  const near = haversineKm(d.pos, ctx.world.province(p.id).center) <= FORT_KM || ctx.world.citiesOf(p.id).some((c) => haversineKm(c.pos, d.pos) <= FORT_KM);
+  return { terrain, bunker: level * (1 - 0.6 * p.buildingDamage) * (near ? 1 : 0.4) };
+}
+/** Trinceramento: la difesa cresce per 12 ore fino a +30%, e si perde appena ci si muove. */
+export const DIG_HOURS = 12, DIG_BONUS = 0.3;
+export function digIn(ctx: Ctx, a: Army): number {
+  if (a.movement || a.domain !== 'land') return 1;
+  const hold = a.stance === 'hold' ? 1.15 : 1;
+  return a.order.kind === 'defend' ? Math.max(hold, 1 + DIG_BONUS * Math.min(1, Math.max(0, ctx.state.tick - a.order.since) / (DIG_HOURS * TICKS_PER_HOUR))) : hold;
 }
 const nationFactor = (n: NationState | undefined): number => (n ? Math.min(1.1, Math.max(0.7, 0.7 + 0.4 * (n.morale / 100))) * Math.max(0.3, 1 + (n.modifiers.combat ?? 0)) : 1);
 
@@ -39,7 +48,7 @@ export function powerOf(ctx: Ctx, armies: readonly Army[], role: 'attack' | 'def
   const P = new Float64Array(TARGET_CLASSES.length);
   let units = 0;
   for (const a of armies) {
-    const f = nationFactor(ctx.state.nations[a.owner]) * (role === 'defense' && a.stance === 'hold' && !a.movement ? 1.15 : 1), wet = a.domain === 'land' && afloat(a);
+    const f = nationFactor(ctx.state.nations[a.owner]) * (role === 'defense' ? (a.domain === 'land' ? digIn(ctx, a) : a.stance === 'hold' && !a.movement ? 1.15 : 1) : 1), wet = a.domain === 'land' && afloat(a);
     for (const u of a.units) {
       const st = statOf(u);
       if (minRange > 0 && (!firesAtSurface(u.type) || st.range < minRange)) continue;
@@ -299,5 +308,6 @@ export function standingChecks(ctx: Ctx, a: ArmyX): void {
   if (a.battleId || a.domain === 'air' || a.movement) return;
   const foes = hostilesNear(ctx, a, a.pos, a.domain === 'sea' || a.embarked ? CONTACT_SEA : CONTACT_LAND);
   if (foes.length) { engage(ctx, a, foes[0]!); return; }
-  if (a.node !== null) tryCapture(ctx, a, a.node);
+  tryCapture(ctx, a);
+  occupy(ctx, a);
 }

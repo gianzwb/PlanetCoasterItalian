@@ -1,5 +1,5 @@
 // Indici statici derivati dai dati del mondo: ricalcolabili in ogni momento, mai salvati.
-import { bearing, cellKind, gridCol, gridRow, haversineKm, isLandCell, lerpLngLat, type CityStatic, type LngLat, type NavEdge, type NavNode, type ProvinceStatic } from '@gd/shared';
+import { bearing, cellAt, cellKind, cellTerrain, gridCol, gridRow, haversineKm, isLandCell, lerpLngLat, type CityStatic, type LngLat, type NavEdge, type NavNode, type ProvinceId, type ProvinceStatic, type Terrain } from '@gd/shared';
 import { PointGrid } from './grid.ts';
 import type { WorldIndex } from '../core/worldIndex.ts';
 
@@ -23,8 +23,8 @@ export interface Statics {
   nodeGrid: PointGrid<NavNode>;
   /** Nodi terrestri e marini per cella della griglia di navigazione. */
   landCells: Map<number, number[]>; seaCells: Map<number, number[]>;
-  /** Città di ogni provincia (indice) e raggio urbano. */
-  provCities: CityStatic[][];
+  /** Città di ogni provincia (indice) e indice spaziale di tutte. */
+  provCities: CityStatic[][]; cityGrid: PointGrid<CityStatic>;
 }
 const cache = new WeakMap<WorldIndex, Statics>();
 
@@ -38,7 +38,7 @@ export function statics(world: WorldIndex): Statics {
     adjStart: new Int32Array(n + 1), adjEdge: new Int32Array(edges.length * 2), adjNode: new Int32Array(edges.length * 2),
     provs, provIdx, provAdj: provs.map((p) => Int32Array.from(p.adjacent.map((id) => provIdx.get(id) ?? -1).filter((i) => i >= 0))),
     nationIds: world.data.nations.map((x) => x.id), nationIdx: new Map(world.data.nations.map((x, i) => [x.id, i])),
-    provGrid: new PointGrid(), cum: new Array(edges.length), nodeGrid: new PointGrid(), landCells: new Map(), seaCells: new Map(), provCities: provs.map((p) => p.cityIds.map((c) => world.city(c))),
+    provGrid: new PointGrid(), cum: new Array(edges.length), nodeGrid: new PointGrid(), landCells: new Map(), seaCells: new Map(), provCities: provs.map((p) => p.cityIds.map((c) => world.city(c))), cityGrid: new PointGrid(),
   };
   for (let i = 0; i < n; i++) {
     const nd = nodes[i]!, la = nd.pos[1] * RAD, lo = nd.pos[0] * RAD, c = Math.cos(la);
@@ -54,6 +54,7 @@ export function statics(world: WorldIndex): Statics {
   }
   s.adjStart[n] = k;
   s.nodeGrid.build(nodes);
+  s.cityGrid.build(s.provCities.flat());
   const g = world.data.grid;
   if (g) for (const nd of nodes) {
     if (nd.kind === 'port') continue;
@@ -101,3 +102,17 @@ export function sliceEdge(s: Statics, e: NavEdge, from: number, to: number): Lng
 
 /** Distanza rapida (haversine senza allocazioni). */
 export const dist = haversineKm;
+
+/** Raggio (km) del tessuto urbano attorno al centro di una città, per fascia. */
+export const URBAN_KM = [0, 3, 6, 10];
+/** Terreno reale di un punto: abitato, cella della griglia o, in mancanza, quello della provincia. */
+export function terrainAt(world: WorldIndex, pos: LngLat, id: ProvinceId | null): Terrain | null {
+  const s = statics(world), i = id ? s.provIdx.get(id)! : -1;
+  if (i >= 0) {
+    const p = s.provs[i]!;
+    if (p.isCity && p.cityTier >= 2 && haversineKm(p.center, pos) <= URBAN_KM[p.cityTier]!) return 'urban';
+    for (const c of s.provCities[i]!) if (c.tier >= 2 && Math.abs(c.pos[1] - pos[1]) < 0.1 && haversineKm(c.pos, pos) <= URBAN_KM[c.tier]!) return 'urban';
+  }
+  const g = world.data.grid;
+  return (g ? cellTerrain(cellAt(g, pos)) : null) ?? (i >= 0 ? s.provs[i]!.terrain : null);
+}

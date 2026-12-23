@@ -1,5 +1,5 @@
 // Avanzamento continuo delle armate su archi del grafo, tratti liberi e rotte aeree; conquista, contatto, confini.
-import { TICKS_PER_HOUR, bearing, haversineKm, lerpLngLat, type Army, type ArmyOrder, type LngLat, type MovementLeg, type ProvinceId } from '@gd/shared';
+import { TICKS_PER_HOUR, UNITS, bearing, haversineKm, lerpLngLat, type Army, type ArmyOrder, type LngLat, type MovementLeg, type ProvinceId } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { captureProvince } from '../core/helpers.ts';
 import { atWar, isAlive, mayEnter, placeName, report, runtime, touch, type ArmyX } from './armies.ts';
@@ -49,26 +49,6 @@ export function remainingHours(a: Army): number {
   let h = 0;
   m.legs.forEach((l, i) => { h += legHours(l) - (i === 0 ? hoursAt(l, m.progressKm) : 0); });
   return h;
-}
-/** Ore per percorrere i primi `km` di un tratto con velocità variabile. */
-function hoursAlong(l: MovementLeg, km: number): number {
-  let h = 0, left = km;
-  for (let i = 1; i < l.points.length && left > 0; i++) { const d = Math.min(left, haversineKm(l.points[i - 1]!, l.points[i]!)); h += d / l.speeds![i - 1]!; left -= d; }
-  return h;
-}
-/** Avanza su un tratto a velocità variabile: km raggiunti e ore avanzate. */
-function glide(l: MovementLeg, km: number, dt: number): { km: number; rest: number } {
-  let at = 0;
-  for (let i = 1; i < l.points.length; i++) {
-    const d = haversineKm(l.points[i - 1]!, l.points[i]!), end = at + d;
-    if (end > km) {
-      const v = l.speeds![i - 1]!, h = (end - km) / v;
-      if (h > dt) return { km: km + dt * v, rest: 0 };
-      dt -= h; km = end;
-    }
-    at = end;
-  }
-  return { km: l.km, rest: dt };
 }
 export const ticksFor = (hours: number): number => Math.max(1, Math.ceil(hours * TICKS_PER_HOUR - 1e-6));
 export function reschedule(ctx: Ctx, a: Army): void { if (a.movement) a.movement.arrivalTick = ctx.state.tick + ticksFor(remainingHours(a)); }
@@ -174,7 +154,7 @@ const HOLD_HOURS = 12;
 export function occupy(ctx: Ctx, a: ArmyX): void {
   if (a.domain !== 'land' || a.embarked || a.movement || a.battleId || !a.provinceId || ctx.state.tick - (a.restTick ?? ctx.state.tick) < HOLD_HOURS * TICKS_PER_HOUR) return;
   const p = ctx.state.provinces[a.provinceId]!;
-  if (!atWar(ctx, a.owner, p.owner) || (p.buildings.bunker ?? 0) > 0) return;
+  if (!atWar(ctx, a.owner, p.owner) || (p.buildings.bunker ?? 0) > 0 || a.units.every((u) => UNITS[u.type].category === 'support')) return; // artiglieria e contraerea non presidiano
   for (const b of runtime(ctx).grid.items) if (b.provinceId === p.id && b.domain === 'land' && isAlive(ctx, b) && atWar(ctx, a.owner, b.owner)) return;
   capture(ctx, a, p.id);
 }
@@ -220,7 +200,7 @@ export function advance(ctx: Ctx, a: ArmyX): void {
     if (!next) return finish(ctx, a, to, leg);
     if (to !== null && blocked(ctx, a, next, to)) {
       a.node = to; a.movement = null; a.restTick = tick;
-      return passageDenied(ctx, a);
+      return passageDenied(ctx, a, m.destination);
     }
   }
   updatePosition(ctx, a);
@@ -243,8 +223,9 @@ function closed(ctx: Ctx, a: ArmyX, leg: LegX, prov: ProvinceId | null): boolean
   return !mayEnter(ctx, a.owner, owner) && (!prov || ctx.state.provinces[prov]!.owner !== owner);
 }
 function stopAtBorder(ctx: Ctx, a: ArmyX, from: LngLat, prov: ProvinceId | null): void {
+  const dest = a.movement!.destination;
   a.pos = [from[0], from[1]]; a.provinceId = prov; a.movement = null; a.node = null; a.at = null; a.restTick = ctx.state.tick;
-  passageDenied(ctx, a);
+  passageDenied(ctx, a, dest);
 }
 function finish(ctx: Ctx, a: ArmyX, node: number | null, leg: LegX): void {
   a.movement = null; a.restTick = ctx.state.tick;

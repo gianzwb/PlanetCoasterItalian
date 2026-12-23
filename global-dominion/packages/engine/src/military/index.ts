@@ -1,18 +1,19 @@
 // Modulo militare: esercito, movimento, combattimento, visibilità. Regole e tabelle in docs/MILITARY.md.
 import { buildingLevel } from '../core/helpers.ts';
-import { TICKS_PER_HOUR, UNITS, haversineKm, type Army, type CityId, type GameState, type NationId, type ProvinceId, type UnitTypeId } from '@gd/shared';
+import { TICKS_PER_HOUR, UNITS, haversineKm, type Army, type CityId, type Domain, type GameState, type LngLat, type NationId, type ProvinceId, type UnitTypeId } from '@gd/shared';
 import type { Ctx, EngineSystem } from '../core/context.ts';
 import { militaryAi } from '../ai/military/index.ts';
 import { airTick, evacuate } from './air.ts';
 import {
-  addStacks, armyPower, createArmy, friends, isAlive, makeStack, markMoved, memory, newEpoch, phaseOf, report, statOf, strengthCache, touch, unitCount, type ArmyX,
+  addStacks, armyPower, createArmy, friends, isAlive, makeStack, markMoved, memory, newEpoch, phaseOf, report, sameSpot, statOf, strengthCache, touch, unitCount, type ArmyX,
 } from './armies.ts';
 import { engage, rangedFire, removeArmy, standingChecks, tickBattles } from './combat.ts';
 import { syncGrid } from './grid-sync.ts';
 import { CONTACT_LAND, CONTACT_SEA, advance, afloat, hostilesNear } from './movement.ts';
 import { chase, holdAtRange, isError, planOrder, execute } from './orders.ts';
+import { followJoin, routeHourly } from './routes.ts';
 import { deployInitialForces } from './setup.ts';
-import { detects, spotEnemies } from './vision.ts';
+import { SCAN_EVERY, detects, remember, spotEnemies } from './vision.ts';
 
 export { militaryCommands, militaryQueries } from './commands.ts';
 export { militaryView } from './vision.ts';
@@ -29,7 +30,7 @@ function heal(ctx: Ctx, a: Army): void {
 }
 /** Condotta aggressiva: attacca di propria iniziativa il nemico visibile più vicino, se le forze lo consentono. */
 function autoEngage(ctx: Ctx, a: ArmyX): void {
-  if (a.stance !== 'aggressive' || a.domain === 'air' || a.battleId || a.movement || a.embarked || a.order.kind !== 'idle') return;
+  if (a.stance !== 'aggressive' || a.domain === 'air' || a.battleId || a.embarked || !(a.order.kind === 'patrol' || (a.order.kind === 'idle' && !a.movement))) return;
   let best: Army | null = null, bd = a.domain === 'land' ? 200 : 280;
   const wet = afloat(a), power = armyPower(a);
   for (const t of hostilesNear(ctx, a, a.pos, bd)) {
@@ -49,11 +50,11 @@ const engine: EngineSystem = {
     newEpoch(ctx);
     for (const a of syncGrid(ctx) as readonly ArmyX[]) {
       if (!a.movement || a.battleId || !isAlive(ctx, a)) continue;
-      if (a.domain !== 'air' && a.order.kind !== 'move' && holdAtRange(ctx, a)) continue;
+      if (a.domain !== 'air' && (a.order.kind === 'attackArmy' || a.order.kind === 'attackProvince') && holdAtRange(ctx, a)) continue;
       const x = a.pos[0], y = a.pos[1];
       advance(ctx, a);
       if (a.domain === 'air' || a.battleId || !isAlive(ctx, a)) continue;
-      for (const b of hostilesNear(ctx, a, a.pos, afloat(a) ? CONTACT_SEA : CONTACT_LAND)) {
+      for (const b of hostilesNear(ctx, a, a.pos, afloat(a) ? CONTACT_SEA : CONTACT_LAND, true)) {
         // solo chi si avvicina provoca lo scontro: chi si sgancia può allontanarsi
         if (haversineKm([x, y], b.pos) + 1e-6 >= haversineKm(a.pos, b.pos)) engage(ctx, a, b);
         if (a.battleId) break;
@@ -69,9 +70,11 @@ const engine: EngineSystem = {
       else {
         if (a.nextFireTick <= tick && ph % 5 === 0) rangedFire(ctx, a);
         if (a.order.kind === 'attackArmy' && ph % 10 === 0 && isAlive(ctx, a)) chase(ctx, a);
+        if (a.order.kind === 'join' && ph % 10 === 0 && isAlive(ctx, a)) followJoin(ctx, a);
       }
-      if (ph % TICKS_PER_HOUR === 0 && isAlive(ctx, a)) { standingChecks(ctx, a); autoEngage(ctx, a); heal(ctx, a); }
+      if (ph % TICKS_PER_HOUR === 0 && isAlive(ctx, a)) { standingChecks(ctx, a); if (!isAlive(ctx, a)) continue; autoEngage(ctx, a); routeHourly(ctx, a); heal(ctx, a); }
     }
+    if (tick % SCAN_EVERY === 0) for (const n of s.humanNations) if (s.nations[n]?.alive) remember(ctx, n);
   },
   hourly(ctx) {
     for (const n of ctx.state.humanNations) if (ctx.state.nations[n]?.alive) {
@@ -92,23 +95,27 @@ const engine: EngineSystem = {
 export const militarySystems: EngineSystem[] = [engine, militaryAi];
 
 const MAX_JOIN = 10;
-/** Crea unità in una provincia (o le unisce alla guarnigione ferma compatibile). Usata dalla produzione. */
+/** Dove compaiono le unità prodotte: la città indicata, il porto per le navi, la pista per gli aerei. */
+function deployment(ctx: Ctx, id: ProvinceId, domain: Domain, cityId?: CityId): { node: number | null; pos: LngLat; provinceId: ProvinceId } {
+  const st = ctx.world.province(id), nodes = ctx.world.nodes;
+  if (domain === 'sea') { const node = st.portNode ?? ctx.world.nearestNode(st.center, ['sea'])!.id; return { node, pos: nodes[node]!.pos, provinceId: id }; }
+  const c = domain === 'land' && cityId !== undefined ? ctx.world.cities.get(cityId) : undefined;
+  if (!c || c.isMain || c.provinceId !== id || !ctx.world.data.grid || haversineKm(c.pos, st.center) < 1) return { node: st.landNode, pos: nodes[st.landNode]!.pos, provinceId: id };
+  return { node: null, pos: c.pos, provinceId: id };
+}
+/** Crea unità in una provincia, nella città indicata (o le unisce alla guarnigione ferma compatibile). Usata dalla produzione. */
 export function spawnUnit(ctx: Ctx, nation: NationId, province: ProvinceId, type: UnitTypeId, level: number, count = 1, cityId?: CityId): Army {
-  void cityId; // TODO gameplay: schierare nella città e non nel centro della provincia
-  const def = UNITS[type], st = ctx.world.province(province);
-  let node = st.landNode;
-  if (def.domain === 'sea') node = st.portNode ?? ctx.world.nearestNode(st.center, ['sea'])!.id;
-  const stack = makeStack(ctx, type, level, count);
+  const def = UNITS[type], at = deployment(ctx, province, def.domain, cityId), stack = makeStack(ctx, type, level, count);
   for (const id in ctx.state.armies) {
     const a = ctx.state.armies[id]!;
-    if (a.owner !== nation || a.node !== node || a.domain !== def.domain || a.movement || a.airborne || a.battleId || unitCount(a) + count > MAX_JOIN) continue;
+    if (a.owner !== nation || a.domain !== def.domain || a.movement || a.airborne || a.battleId || !sameSpot(a, at) || a.order.kind === 'join' || (a.air && a.air.phase !== 'ready') || unitCount(a) + count > MAX_JOIN) continue;
     const fits = def.domain === 'air' ? a.units.every((u) => u.type === type) : a.units.some((u) => UNITS[u.type].category === def.category) || (def.domain === 'land' && unitCount(a) >= 2 && !a.units.some((u) => u.type === 'special_forces'));
     if (!fits || (type === 'special_forces' && !a.units.every((u) => u.type === type))) continue;
     addStacks(a, [stack]);
     touch(ctx.state);
     return a;
   }
-  return createArmy(ctx, nation, [stack], { node, pos: ctx.world.nodes[node]!.pos, provinceId: st.id }, def.domain === 'air' ? { base: { provinceId: st.id } } : {});
+  return createArmy(ctx, nation, [stack], at, def.domain === 'air' ? { base: { provinceId: province } } : {});
 }
 /** Forza militare indicativa (classifica, IA, diplomazia). */
 export function militaryStrength(state: GameState, nation: NationId): number {

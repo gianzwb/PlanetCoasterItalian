@@ -2,8 +2,7 @@
 import { CELL_SEA, UNITS, cellAt, cellKind, haversineKm, isLandCell, type Army, type ArmyOrder, type CityId, type FuelInfo, type LngLat, type MoveTarget, type MovementLeg, type NationId, type ProvinceId } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { atWar, firesAtSurface, friends, isAlive, maxRange, mayEnter, statOf, type ArmyX } from './armies.ts';
-import { planAir } from './air.ts';
-import { launchAir } from './airlink.ts';
+import { launchAir, planAir } from './air.ts';
 import { isSea, nearestLand, nearestSea } from './gridpath.ts';
 import { afloat, applyRoute, halt } from './movement.ts';
 import { moverOf, placeOf, travel, type LegX, type Place, type Route } from './pathfinding.ts';

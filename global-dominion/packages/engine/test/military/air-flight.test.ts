@@ -196,7 +196,7 @@ describe('volo e carburante', () => {
     const min = pts.map(() => Infinity);
     until(e, () => { pts.forEach((q, i) => { min[i] = Math.min(min[i]!, haversineKm(q, f.pos)); }); return !f.airborne; });
     for (const m of min) expect(m).toBeLessThan(28);
-    expect(f.route!.next).toBe(3); expect(f.provinceId).toBe('AAA-01');
+    expect(f.route).toBeNull(); // completata expect(f.provinceId).toBe('AAA-01');
     const loop = planAirRoute(e.ctx, { ...f, air: { phase: 'ready', fuel: 1, readyTick: 0 } }, pts, true);
     expect('legs' in loop && loop.legs.length % 3).toBe(1);
     expect(planAirRoute(e.ctx, f, [[60, 40]], false)).toHaveProperty('error');

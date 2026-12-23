@@ -17,18 +17,28 @@ function chunk(z: number, x: number, y: number): Promise<Chunk | null> {
   if (chunks.size > MAX_CHUNKS) chunks.delete(chunks.keys().next().value!);
   return c;
 }
+let glyphs: Promise<Chunk> | null = null;
+function decode(b64: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
 export async function installPackedAssets(): Promise<void> {
   window.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const glyph = /\/world\/fonts\/([^/]+)\/([\d-]+)\.pbf$/.exec(url);
+    if (glyph) {
+      glyphs ??= nativeFetch(new URL('glyphs.json', base)).then((r) => r.json() as Promise<Chunk>);
+      const b = (await glyphs)[`${decodeURIComponent(glyph[1]!)}/${glyph[2]}`];
+      return b ? new Response(decode(b), { headers: { 'content-type': 'application/x-protobuf' } }) : new Response(null, { status: 404 });
+    }
     const m = /\/tiles\/(\d+)\/(\d+)\/(\d+)\.webp$/.exec(url);
     if (!m) return nativeFetch(input, init);
     const [z, x, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
     const b64 = (await chunk(z, x, y))?.[`${x}/${y}`];
     if (init?.signal?.aborted) throw new DOMException('Annullata', 'AbortError');
     if (!b64) return new Response(null, { status: 404 });
-    const bin = atob(b64), bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new Response(bytes, { headers: { 'content-type': 'image/webp' } });
+    return new Response(decode(b64), { headers: { 'content-type': 'image/webp' } });
   };
   const res = await nativeFetch(new URL('flags.json', base));
   if (res.ok) for (const [iso, svg] of Object.entries((await res.json()) as Record<string, string>)) flagData.set(iso, URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })));

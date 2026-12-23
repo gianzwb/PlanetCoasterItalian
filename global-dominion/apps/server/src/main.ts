@@ -1,13 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { WorldData } from '@gd/shared';
+import { loadWorld } from '@gd/shared';
 import { startServer } from './server.ts';
 
 /**
  * Variabili d'ambiente (tutte facoltative):
  *   PORT (8787) · HOST (0.0.0.0) · DATABASE_URL (PostgreSQL; altrimenti SQLite) · SQLITE_PATH (apps/server/data/gd.sqlite)
- *   WORLD_PATH · STATIC_DIR (apps/client/dist) · CORS_ORIGINS (elenco separato da virgole) · TRUST_PROXY=1
+ *   WORLD_PATH (con navgrid.json nella stessa cartella) · STATIC_DIR (apps/client/dist) · CORS_ORIGINS (elenco separato da virgole) · TRUST_PROXY=1
  */
 const env = process.env, here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const staticDir = env.STATIC_DIR ? resolve(env.STATIC_DIR) : here('../../client/dist');
@@ -17,9 +18,12 @@ const store = env.DATABASE_URL ? new (await import('./storage/postgres.ts')).Pos
 const port = Number(env.PORT ?? 8787);
 if (!Number.isInteger(port) || port < 0 || port > 65535) { console.error(`PORT non valida: ${env.PORT}`); process.exit(1); }
 
+// world.json può avere un altro nome; navgrid.json sta sempre accanto
+const readData = (file: string): Promise<unknown> => readFile(file === 'world.json' ? worldPath : resolve(dirname(worldPath), file), 'utf8').then((t) => JSON.parse(t) as unknown);
 try {
+  const world = await loadWorld(readData);
   const server = await startServer({
-    store, port, host: env.HOST, staticDir, trustProxy: env.TRUST_PROXY === '1', world: JSON.parse(readFileSync(worldPath, 'utf8')) as WorldData,
+    store, port, host: env.HOST, staticDir, trustProxy: env.TRUST_PROXY === '1', world,
     corsOrigins: (env.CORS_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
   });
   console.log(`Global Dominion in ascolto sulla porta ${server.port} · archivio ${store.kind} · client ${existsSync(resolve(staticDir, 'index.html')) ? 'servito' : 'assente'}`);

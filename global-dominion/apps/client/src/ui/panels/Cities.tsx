@@ -18,9 +18,9 @@ export function CitiesPanel() {
   const test: Record<Filter, (x: MyCity) => boolean> = { all: () => true, idle: (x) => isIdle(x.c), busy: (x) => !!x.c.production || !!x.c.construction, port: (x) => hasPort(by[x.p.id], x.st), air: (x) => !!x.c.buildings.air_base };
   const list = useMemo(() => rows.filter(test[f]).sort((a, b) => Number(b.st.isCapital) - Number(a.st.isCapital) || b.st.tier - a.st.tier || b.st.victoryPoints - a.st.victoryPoints || a.st.name.localeCompare(b.st.name, 'it')), [rows, f, by]);
   const n = (k: Filter) => rows.filter(test[k]).length;
-  const chips: [Filter, string][] = [['all', 'Tutte'], ['idle', 'Ferme'], ['busy', 'In produzione'], ['port', 'Con porto'], ['air', 'Con base aerea']];
+  const chips: [Filter, string][] = [['all', 'Tutte'], ['idle', 'Ferme'], ['busy', 'In produzione'], ['port', 'Porto'], ['air', 'Base aerea']];
   return (
-    <Panel label="Città" title="Le tue città" icon="cities" width={420} sheet="full" onClose={() => useGame.getState().openPanel(null)} bodyClass="pb-3" sub={`${plural(rows.length, 'città', 'città')} in ${plural(provinces.length, 'provincia', 'province')}`}
+    <Panel label="Città" title="Le tue città" icon="cities" width={440} sheet="full" onClose={() => useGame.getState().openPanel(null)} bodyClass="pb-3" sub={`${plural(rows.length, 'città', 'città')} in ${plural(provinces.length, 'provincia', 'province')}`}
       tabs={<div className="noscroll flex flex-none gap-1 border-b border-line p-2" role="radiogroup" aria-label="Filtro">{chips.map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={f === id} data-testid={`cities-${id}`} onClick={() => { last = id; setF(id); }} className={cx('cond flex min-h-9 flex-none items-center gap-1.5 border px-2 text-[0.98rem] font-semibold pointer-coarse:min-h-11', f === id ? 'border-amber bg-amber/15 text-amber2' : 'border-line text-dim hover:text-text')}>{label}<span className="num text-[0.86rem] opacity-80">{n(id)}</span></button>)}</div>}>
       {list.length ? <VirtualList items={list} height={62} keyOf={(x) => x.c.id} render={(x) => <CityRow {...x} />} /> : <Empty icon="cities">{EMPTY[f]}</Empty>}
     </Panel>

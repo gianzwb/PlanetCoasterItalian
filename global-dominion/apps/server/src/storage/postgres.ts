@@ -1,13 +1,12 @@
 import pg from 'pg';
-import type { SaveMeta } from '@gd/shared';
 import { loadMigrations } from './migrate.ts';
-import type { SessionInfo, SessionPlayer, Store } from './types.ts';
+import type { SessionInfo, SessionPlayer, Store, StoredSave } from './types.ts';
 
 type Row = Record<string, unknown>;
-const metaOf = (r: Row): SaveMeta => ({ id: String(r.id), name: String(r.name), nationId: String(r.nation_id), day: Number(r.day), tick: Number(r.tick), savedAt: Number(r.saved_at), auto: r.auto === true });
-const SESSION_SELECT = `SELECT s.id, s.name, s.owner, s.day, s.tick, s.created_at, s.updated_at,
+const metaOf = (r: Row): StoredSave => ({ schema: Number(r.schema), id: String(r.id), name: String(r.name), nationId: String(r.nation_id), day: Number(r.day), tick: Number(r.tick), savedAt: Number(r.saved_at), auto: r.auto === true });
+const SESSION_SELECT = `SELECT s.id, s.name, s.owner, s.day, s.tick, s.created_at, s.updated_at, s.schema,
   (SELECT coalesce(json_agg(json_build_object('player', q.player, 'nationId', q.nation_id) ORDER BY q.player), '[]') FROM session_players q WHERE q.session_id = s.id) AS players FROM sessions s`;
-const infoOf = (r: Row): SessionInfo => ({ id: String(r.id), name: String(r.name), owner: String(r.owner), day: Number(r.day), tick: Number(r.tick), createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), players: r.players as SessionPlayer[] });
+const infoOf = (r: Row): SessionInfo => ({ schema: Number(r.schema), id: String(r.id), name: String(r.name), owner: String(r.owner), day: Number(r.day), tick: Number(r.tick), createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), players: r.players as SessionPlayer[] });
 
 /** PostgreSQL: attivo quando è impostata DATABASE_URL. */
 export class PostgresStore implements Store {
@@ -33,18 +32,18 @@ export class PostgresStore implements Store {
   async ping(): Promise<void> { await this.pool.query('SELECT 1'); }
   async close(): Promise<void> { await this.pool.end(); }
 
-  async listSaves(owner: string): Promise<SaveMeta[]> {
-    return (await this.pool.query('SELECT id, name, nation_id, day, tick, saved_at, auto FROM saves WHERE owner = $1 ORDER BY saved_at DESC', [owner])).rows.map(metaOf);
+  async listSaves(owner: string): Promise<StoredSave[]> {
+    return (await this.pool.query('SELECT id, name, nation_id, day, tick, saved_at, auto, schema FROM saves WHERE owner = $1 ORDER BY saved_at DESC', [owner])).rows.map(metaOf);
   }
   async readSave(owner: string, id: string): Promise<Uint8Array | null> { return (await this.pool.query('SELECT data FROM saves WHERE owner = $1 AND id = $2', [owner, id])).rows[0]?.data ?? null; }
-  async writeSave(owner: string, m: SaveMeta, data: Uint8Array, limit: number): Promise<boolean> {
+  async writeSave(owner: string, m: StoredSave, data: Uint8Array, limit: number): Promise<boolean> {
     return this.tx(async (c) => {
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [owner]); // il limite vale anche con scritture simultanee
       const n = await c.query('SELECT count(*)::int AS n FROM saves WHERE owner = $1 AND id <> $2', [owner, m.id]);
       if (n.rows[0].n >= limit) return false;
-      await c.query(`INSERT INTO saves (owner, id, name, nation_id, day, tick, saved_at, auto, data) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        ON CONFLICT (owner, id) DO UPDATE SET name = excluded.name, nation_id = excluded.nation_id, day = excluded.day, tick = excluded.tick, saved_at = excluded.saved_at, auto = excluded.auto, data = excluded.data`,
-      [owner, m.id, m.name, m.nationId, m.day, m.tick, m.savedAt, m.auto, Buffer.from(data)]);
+      await c.query(`INSERT INTO saves (owner, id, name, nation_id, day, tick, saved_at, auto, data, schema) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        ON CONFLICT (owner, id) DO UPDATE SET name = excluded.name, nation_id = excluded.nation_id, day = excluded.day, tick = excluded.tick, saved_at = excluded.saved_at, auto = excluded.auto, data = excluded.data, schema = excluded.schema`,
+      [owner, m.id, m.name, m.nationId, m.day, m.tick, m.savedAt, m.auto, Buffer.from(data), m.schema]);
       return true;
     });
   }
@@ -52,7 +51,7 @@ export class PostgresStore implements Store {
 
   async createSession(s: SessionInfo, data: Uint8Array): Promise<void> {
     await this.tx(async (c) => {
-      await c.query('INSERT INTO sessions (id, name, owner, day, tick, created_at, updated_at, data) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [s.id, s.name, s.owner, s.day, s.tick, s.createdAt, s.updatedAt, Buffer.from(data)]);
+      await c.query('INSERT INTO sessions (id, name, owner, day, tick, created_at, updated_at, data, schema) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [s.id, s.name, s.owner, s.day, s.tick, s.createdAt, s.updatedAt, Buffer.from(data), s.schema]);
       for (const p of s.players) await c.query('INSERT INTO session_players (session_id, player, nation_id) VALUES ($1, $2, $3)', [s.id, p.player, p.nationId]);
     });
   }

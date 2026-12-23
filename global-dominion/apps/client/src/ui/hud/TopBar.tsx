@@ -9,6 +9,7 @@ import { Bar, Flag, ResIcon, cx } from '../components/kit.tsx';
 
 /** Ultima velocità diversa da zero, per riprendere dopo la pausa. */
 let lastSpeed: GameSpeed = 1;
+const speedText = (x: number): string => `${String(x).replace('.', ',')}×`;
 export function setSpeed(s: GameSpeed): void { if (s) lastSpeed = s; useGame.getState().setSpeed(s); }
 export function togglePause(): void { const s = useGame.getState().speed; if (s) lastSpeed = s; setSpeed(s ? 0 : lastSpeed); }
 
@@ -60,13 +61,13 @@ function Speed({ small }: { small?: boolean }) {
   const pause = <button type="button" data-testid="speed-0" aria-label={speed ? 'Pausa' : 'Riprendi'} title={speed ? 'Pausa (spazio)' : 'Riprendi (spazio)'} onClick={togglePause} className={cx('grid h-full flex-none place-items-center', small ? 'w-11' : 'w-10', speed ? 'text-dim hover:text-text' : 'bg-amber text-[#1b1303]')}><Icon name={speed ? 'pause' : 'play'} size={18} /></button>;
   if (!small) return (
     <div className="flex h-full flex-none border-l border-line/70" role="group" aria-label="Velocità del tempo">{pause}
-      {SPEEDS.filter((x) => x > 0).map((x) => <button key={x} type="button" data-testid={`speed-${x}`} aria-pressed={speed === x} aria-label={`Velocità ${x}x`} onClick={() => setSpeed(x)} className={cx('num h-full w-9 border-l border-line/50 text-[1.05rem]', speed === x ? 'bg-raise2 text-amber2 shadow-[inset_0_-2px_0_var(--color-amber)]' : 'text-dim hover:text-text')}>{x}x</button>)}
+      {SPEEDS.filter((x) => x > 0).map((x) => <button key={x} type="button" data-testid={`speed-${x}`} aria-pressed={speed === x} aria-label={`Velocità ${speedText(x)}`} onClick={() => setSpeed(x)} className={cx('num h-full min-w-9 px-1 border-l border-line/50 text-[1.05rem]', speed === x ? 'bg-raise2 text-amber2 shadow-[inset_0_-2px_0_var(--color-amber)]' : 'text-dim hover:text-text')}>{speedText(x)}</button>)}
     </div>
   );
   return (
     <div className="relative flex h-full flex-none border-l border-line/70">{pause}
-      <button type="button" data-testid="speed-menu" aria-expanded={open} aria-label={`Velocità ${shown}x, cambia`} onClick={() => { setOpen(!open); }} className={cx('num w-11 border-l border-line/50 text-[1.1rem]', speed ? 'text-amber2' : 'text-dim')}>{shown}x</button>
-      {open && <div className="plate a-fade absolute right-0 top-full z-30 flex" role="group" aria-label="Velocità del tempo">{SPEEDS.filter((x) => x > 0).map((x) => <button key={x} type="button" data-testid={`speed-${x}`} aria-pressed={speed === x} onClick={() => { setSpeed(x); setOpen(false); }} className={cx('num size-12 border-l border-line/60 text-[1.15rem] first:border-0', speed === x ? 'bg-raise2 text-amber2' : 'text-text')}>{x}x</button>)}</div>}
+      <button type="button" data-testid="speed-menu" aria-expanded={open} aria-label={`Velocità ${speedText(shown)}, cambia`} onClick={() => { setOpen(!open); }} className={cx('num w-11 border-l border-line/50 text-[1.1rem]', speed ? 'text-amber2' : 'text-dim')}>{speedText(shown)}</button>
+      {open && <div className="plate a-fade absolute right-0 top-full z-30 flex" role="group" aria-label="Velocità del tempo">{SPEEDS.filter((x) => x > 0).map((x) => <button key={x} type="button" data-testid={`speed-${x}`} aria-pressed={speed === x} onClick={() => { setSpeed(x); setOpen(false); }} className={cx('num size-12 border-l border-line/60 text-[1.15rem] first:border-0', speed === x ? 'bg-raise2 text-amber2' : 'text-text')}>{speedText(x)}</button>)}</div>}
     </div>
   );
 }

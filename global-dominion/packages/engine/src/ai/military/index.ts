@@ -3,7 +3,7 @@ import { UNITS, haversineKm, type NationId, type ProvinceId, type UnitTypeId } f
 import type { Ctx, EngineSystem } from '../../core/context.ts';
 import { coalitionOf, getRelation, unitLevel } from '../../core/helpers.ts';
 import { airAutonomy, condition, firesAtSurface, friends, isAlive, atWar, hasAirfield, maxRange, memory, newEpoch, statOf, strengthCache, unitCount, type ArmyX, type MilMemory } from '../../military/armies.ts';
-import { basePos, canStrike, inFerryRange } from '../../military/air.ts';
+import { airReady, basePos, baseRoom, canStrike, inFerryRange, onStation } from '../../military/air.ts';
 import { envAt, forecast } from '../../military/combat.ts';
 import { afloat } from '../../military/movement.ts';
 import { detects } from '../../military/vision.ts';
@@ -352,12 +352,12 @@ function airWar(m: Mind, fronts: Front[]): void {
   for (const a of m.air) {
     if (budget <= 0) break;
     if (a.airborne) {
-      if (a.order.kind === 'patrol' && !a.movement && (condition(a) < 0.55 || ctx.rng() < 0.12)) ctx.dispatch(m.n, { type: 'returnToBase', armyIds: [a.id] });
+      if (onStation(a) && condition(a) < 0.55) ctx.dispatch(m.n, { type: 'returnToBase', armyIds: [a.id] });
       continue;
     }
-    if (a.movement || a.nextFireTick > ctx.state.tick || condition(a) < 0.55) continue;
     const base = basePos(ctx, a), range = airAutonomy(a);
     if (!base) { rebase(m, a, null); continue; }
+    if (airReady(ctx, a) !== null || a.nextFireTick > ctx.state.tick || condition(a) < 0.55) continue;
     const escort = a.units.some((u) => u.type === 'fighter' || u.type === 'awacs' || u.type === 'recon_drone' || u.type === 'maritime_patrol'), near = (pos: [number, number]) => haversineKm(base, pos) <= range;
     if (!escort && canStrike(a)) {
       const inv = invaders.find((x) => isAlive(ctx, x) && near(x.pos) && detects(ctx, m.n, x));
@@ -387,7 +387,7 @@ function rebase(m: Mind, a: ArmyX, goal: [number, number] | null): boolean {
     const c = m.s.st.provs[p]!.center;
     if (!hasAirfield(m.ctx, provId(m, p)) || !inFerryRange(a, c)) continue;
     const d = haversineKm(goal ?? a.pos, c) + (goal && haversineKm(goal, c) < 120 ? 400 : 0); // non troppo a ridosso del nemico
-    if (d < bd) { bd = d; best = p; }
+    if (d < bd && baseRoom(m.ctx, a, provId(m, p))) { bd = d; best = p; }
   }
   return best >= 0 && go(m, [a], best);
 }

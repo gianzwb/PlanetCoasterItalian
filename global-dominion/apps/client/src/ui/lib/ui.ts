@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 
 export type NotifyLevel = 'all' | 'important' | 'none';
-export interface Prefs { scale: number; reduceMotion: boolean; pauseOnDanger: boolean; notify: NotifyLevel; tutorial: boolean }
+export interface Prefs { scale: number; reduceMotion: boolean; pauseOnDanger: boolean; notify: NotifyLevel; tutorial: boolean; /** Legenda della mappa strategica aperta. */ legend: boolean }
 const KEY = 'gd.ui';
-const defaults: Prefs = { scale: 1, reduceMotion: false, pauseOnDanger: true, notify: 'all', tutorial: true };
+const defaults: Prefs = { scale: 1, reduceMotion: false, pauseOnDanger: true, notify: 'all', tutorial: true, legend: true };
 function load(): Prefs { try { return { ...defaults, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>) }; } catch { return defaults; } }
 export interface Dialog { title: string; body: string; confirm: string; cancel?: string; danger?: boolean; resolve(ok: boolean): void }
 interface UiStore {

@@ -11,6 +11,8 @@ export interface Topology {
   sides: [number, number][];
   /** Terre emerse senza provincia (isole non giocabili): anelli esterni in delta come gli archi. */
   free?: number[][];
+  /** Tratti di confine che corrono su un fiume maggiore, a terne: arco, primo e ultimo vertice. */
+  rivers?: number[];
 }
 type Ring = LngLat[];
 export interface Geometry {
@@ -51,9 +53,13 @@ export function decode(topo: Topology, idBase = 0): Geometry {
   topo.free?.forEach((a, i) => { const r = line(a); r.push(r[0]!); provinceFC.features.push({ type: 'Feature', id: polygons.length + i, properties: { f: 1 }, geometry: { type: 'Polygon', coordinates: [r] } }); });
   const lim = 180 - 1e-6;
   const borderFC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+  const runs = new Map<number, [number, number][]>(), on = topo.rivers ?? [];
+  for (let i = 0; i < on.length; i += 3) { const l = runs.get(on[i]!) ?? []; l.push([on[i + 1]!, on[i + 2]!]); runs.set(on[i]!, l); }
   arcs.forEach((coordinates, id) => {
     if (coordinates.every((c) => Math.abs(c[0]) >= lim)) return; // taglio artificiale sull'antimeridiano
-    borderFC.features.push({ type: 'Feature', id: idBase + id, properties: { c: topo.sides[id]![1] < 0 ? 1 : 0 }, geometry: { type: 'LineString', coordinates } });
+    const add = (a: number, b: number, w: 0 | 1) => { if (b > a) borderFC.features.push({ type: 'Feature', id: idBase + id, properties: { c: topo.sides[id]![1] < 0 ? 1 : 0, w }, geometry: { type: 'LineString', coordinates: coordinates.slice(a, b + 1) } }); };
+    let k = 0; for (const [a, b] of runs.get(id) ?? []) { add(k, a, 0); add(a, b, 1); k = b; }
+    add(k, coordinates.length - 1, 0);
   });
   const glowFC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: borderFC.features.map((f) => ({ ...f, geometry: { type: 'LineString', coordinates: soften((f.geometry as GeoJSON.LineString).coordinates as LngLat[]) } })) };
   return { topo, idBase, arcs, polygons, provinceFC, borderFC, glowFC };

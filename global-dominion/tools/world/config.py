@@ -18,7 +18,7 @@ UNIT_NATION = {('RUS', 'Repubblica autonoma di Crimea'): 'UKR', ('RUS', 'Sebasto
 
 # Numero di province per nazione (le altre: 1). Le unità NE più estese si dividono prima secondo splits.SEEDS.
 TARGET = dict(
-    USA=108, RUS=106, CHN=102, IND=84, BRA=58, CAN=50, IDN=50, TUR=44, FRA=44, MEX=43, ITA=50, UKR=38, AUS=36, ESP=36, JPN=36, DEU=36, GBR=36, IRN=34, DZA=33, COD=32,
+    USA=108, RUS=106, CHN=102, IND=84, BRA=58, CAN=53, IDN=50, TUR=44, FRA=44, MEX=43, ITA=50, UKR=38, AUS=36, ESP=36, JPN=36, DEU=36, GBR=36, IRN=34, DZA=33, COD=32,
     NGA=32, PHL=32, PAK=30, POL=30, ARG=29, THA=29, ETH=28, KAZ=26, PER=25, COL=25, VNM=25, ZAF=23, MMR=23, SAU=21, TZA=21, AFG=21, SDN=19, AGO=19, EGY=19, VEN=19,
     CHL=19, MOZ=18, KEN=18, ROU=18, BOL=17, SWE=17, LBY=15, MNG=15, TCD=15, MLI=15, NER=15, MDG=15, IRQ=15, NOR=15, MYS=15, BGD=15, GRC=15, ZMB=14, MAR=14, PNG=14,
     CMR=14, YEM=14, FIN=14, CAF=12, UZB=12, CIV=12, NZL=12, ECU=12, UGA=12, NAM=11, SOM=11, SDS=11, PRK=11, BGR=11, KOR=11, PRT=11, DNK=10, MRT=10, BWA=10, PRY=10,
@@ -74,7 +74,7 @@ REGION_FIX = {
     ('PRT', 'Norte, Centro'): 'Centro', ('VNM', 'Ðông B?c'): 'Đông Bắc', ('ESP', 'Ceuta'): 'Andalucía', ('ESP', 'Melilla'): 'Andalucía', ('PRT', None): 'Azzorre e Madera',
 }
 # Unità mai fuse con altre
-KEEP = {'Bioko', 'Kaliningrad', 'Hawaii', 'Isole Falkland', 'Fær Øer', 'Porto Rico', 'Guam', 'Groenlandia', 'Guyana francese', 'Nuova Caledonia', 'Polinesia francese', 'Corsica', 'Sardegna', 'Sicilia', 'Hainan',
+KEEP = {'Montréal', 'Gaspésie', 'Bioko', 'Kaliningrad', 'Hawaii', 'Isole Falkland', 'Fær Øer', 'Porto Rico', 'Guam', 'Groenlandia', 'Guyana francese', 'Nuova Caledonia', 'Polinesia francese', 'Corsica', 'Sardegna', 'Sicilia', 'Hainan',
         'isole Baleari', 'Canary Is.', 'Islas Baleares', 'Corse', 'Sicily', 'Sardegna', 'Azzorre e Madera', 'Isole Svalbard', 'Tasmania', 'Andamane e Nicobare', 'Okinawa', 'Hokkaido', 'Isola del Principe Edoardo',
         'Repubblica autonoma di Crimea', 'Sachalin', 'Galápagos', 'Creta', 'Riunione', 'Nuova Zemlja', 'Caraibi olandesi', 'Gibilterra', 'Greater London', 'Capital Region', 'Isola di Vancouver', 'Isole Riau', 'Zanzibar', 'Nias'}
 
@@ -131,6 +131,9 @@ STRATEGIC = [
 ]
 # Ponti e tunnel: tratti di terra ammessi sull'acqua (nome, a, b)
 BRIDGES = [
+    ('Québec', (-71.29, 46.765), (-71.28, 46.725)), ('Trois-Rivières', (-72.56, 46.325), (-72.51, 46.285)), ('Champlain', (-73.56, 45.49), (-73.49, 45.45)), ('Laval', (-73.67, 45.55), (-73.74, 45.62)),
+    ('Tago', (-9.18, 38.71), (-9.17, 38.66)), ('Severn', (-2.67, 51.63), (-2.61, 51.56)), ('Humber', (-0.45, 53.74), (-0.45, 53.68)), ('Rio–Niterói', (-43.21, -22.87), (-43.10, -22.88)), ('Golden Gate', (-122.48, 37.79), (-122.49, 37.85)),
+    ('Bay Bridge', (-122.39, 37.79), (-122.29, 37.82)), ('Panguil', (123.75, 8.06), (123.80, 8.03)), ('Hangzhou', (121.12, 30.62), (121.15, 30.24)),
     ('Calcide', (23.575, 38.45), (23.615, 38.47)), ('Mackinac', (-84.73, 45.75), (-84.72, 45.88)), ('Maracaibo', (-71.63, 10.60), (-71.45, 10.53)),
     ('Amager', (12.55, 55.70), (12.60, 55.63)), ('Øresund', (12.60, 55.62), (12.95, 55.58)), ('Grande Belt', (10.74, 55.31), (11.22, 55.36)), ('Piccolo Belt', (9.55, 55.50), (9.95, 55.47)), ('Bosforo', (28.95, 41.05), (29.08, 41.05)), ('Dardanelli', (26.60, 40.32), (26.72, 40.30)),
     ('Eurotunnel', (1.15, 51.12), (1.82, 50.92)), ('Seikan', (140.33, 41.20), (140.25, 41.50)), ('Kanmon', (130.92, 33.98), (130.98, 33.92)), ('Seto', (133.80, 34.47), (133.82, 34.33)), ('Causeway', (103.77, 1.50), (103.77, 1.43)),
@@ -165,8 +168,20 @@ TECH_NATIONS = {'USA', 'JPN', 'KOR', 'TWN', 'DEU', 'FRA', 'GBR', 'CHN', 'ITA', '
 # Città principali fissate a mano: (nazione, nome della provincia) -> (città, lng, lat, abitanti)
 CITY_FIX = {('SDS', 'Equatoria Centrale'): ('Giuba', 31.58, 4.85, 525000), ('SAH', 'Tifariti'): ('Tifariti', -10.567, 26.158, 6000), ('PSX', 'Cisgiordania'): ('Ramallah', 35.206, 31.903, 153000)}
 
+# Fiumi che Natural Earth classifica minori ma di peso strategico: valgono come i maggiori (barriera e tratto marcato)
+MAJOR_RIVERS = {'Po', 'Don', 'Donets', 'Dniester', 'Rhône', 'Rhne', 'Garonne', 'Duero', 'Thames', 'Kama', 'Tisa', 'Sava', 'Drava', 'Drau', 'Evros', 'Jordan', 'Sutlej', 'Chenab', 'Yamuna', 'Narmada', 'Krishna', 'Helmand', 'Han', 'Songhua',
+                'Hudson', 'Ottawa', 'R. des Outaouais', 'Potomac', 'Savannah', 'Uruguay', 'Limpopo'}
+RIVER_BARRIER = 5  # rango massimo dei fiumi che fermano le truppe
+
+
+def river_rank(p):
+    r = 99 if p['scalerank'] is None else int(p['scalerank'])
+    return min(r, RIVER_BARRIER) if p['name'] in MAJOR_RIVERS else r
+
+
 # ── fiumi: esonimi italiani (chiave: nome o nome inglese in Natural Earth) ──
 RIVER_IT = {
+    'Rhne': 'Rodano', 'Tisa': 'Tibisco', 'R. des Outaouais': 'Ottawa', 'Evros': 'Evros',
     'Rhine': 'Reno', 'Rhein': 'Reno', 'Rhin': 'Reno', 'Nederrijn': 'Reno', 'Danube': 'Danubio', 'Donau': 'Danubio', 'Elbe': 'Elba', 'Seine': 'Senna', 'Loire': 'Loira', 'Garonne': 'Garonna',
     'Rhône': 'Rodano', 'Thames': 'Tamigi', 'Tejo': 'Tago', 'Tajo': 'Tago', 'Tagus': 'Tago', 'Duero': 'Duero', 'Vistula': 'Vistola', 'Wisla': 'Vistola', 'Wisła': 'Vistola', 'Mosel': 'Mosella', 'Moselle': 'Mosella',
     'Meuse': 'Mosa', 'Maas': 'Mosa', 'Scheldt': 'Schelda', 'Dnipro': 'Dnepr', 'Dnepre': 'Dnepr', 'Dniester': 'Dnestr', 'Drau': 'Drava', 'Tisza': 'Tibisco', 'Daugava': 'Daugava', 'Neman': 'Nemunas', 'Volga': 'Volga',

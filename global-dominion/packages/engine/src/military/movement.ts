@@ -192,7 +192,10 @@ export function advance(ctx: Ctx, a: ArmyX): void {
       const pi = s.nodeProv[to]!;
       a.provinceId = pi >= 0 ? s.provs[pi]!.id : null;
       if (a.domain === 'land') a.embarked = s.kind[to] !== 0;
-    } else a.pos = [end[0], end[1]];
+    } else {
+      a.pos = [end[0], end[1]];
+      if (leg.mode === 'port' && leg.edge === null) { a.provinceId = ctx.world.provinceAt(a.pos); a.embarked = a.provinceId === null; } // spiaggia
+    }
     tryCapture(ctx, a);
     if (!isAlive(ctx, a) || a.movement !== m) return;
     m.legs.shift(); m.progressKm = 0;

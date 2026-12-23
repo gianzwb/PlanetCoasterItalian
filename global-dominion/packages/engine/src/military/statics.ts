@@ -116,3 +116,10 @@ export function terrainAt(world: WorldIndex, pos: LngLat, id: ProvinceId | null)
   const g = world.data.grid;
   return (g ? cellTerrain(cellAt(g, pos)) : null) ?? (i >= 0 ? s.provs[i]!.terrain : null);
 }
+
+/** Nodo del grafo più vicino entro `km`, cercato solo nei dintorni. */
+export function nodeNear(world: WorldIndex, pos: LngLat, kinds: readonly NavNode['kind'][], km: number): NavNode | undefined {
+  let best: NavNode | undefined, bd = km;
+  statics(world).nodeGrid.each(pos[0], pos[1], km, (n) => { if (!kinds.includes(n.kind)) return; const d = haversineKm(n.pos, pos); if (d < bd || (d === bd && best && n.id < best.id)) { bd = d; best = n; } });
+  return best;
+}

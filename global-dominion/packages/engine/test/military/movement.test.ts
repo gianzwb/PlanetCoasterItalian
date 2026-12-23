@@ -102,9 +102,9 @@ describe('percorsi e movimento', () => {
     expect(Math.abs(a.movement!.arrivalTick - e.state.tick - (total - 40))).toBeLessThanOrEqual(4);
     ok(e.dispatch('AAA', { type: 'move', armyIds: [a.id], target: { provinceId: 'AAA-05' }, append: true }));
     ok(e.dispatch('AAA', { type: 'move', armyIds: [a.id], target: { provinceId: 'AAA-04' }, append: true }));
-    const at = a.movement!.arrivalTick;
+    expect(a.route).toMatchObject({ next: 0, status: 'active' }); expect(a.route!.points.length).toBe(3);
     let passed = false;
-    while (e.state.tick < at) { e.step(); if (a.provinceId === 'AAA-05') passed = true; }
+    for (let i = 0; i < 3000 && a.route; i++) { e.step(); if (a.provinceId === 'AAA-05') passed = true; }
     expect(passed).toBe(true);
     expect(a.provinceId).toBe('AAA-04'); expect(a.movement).toBeNull();
     // dietrofront da metà strada
@@ -138,9 +138,9 @@ describe('percorsi e movimento', () => {
   });
   it('le navi navigano solo in mare e attraccano solo nei porti amici', () => {
     const e = game(), a = put(e, 'AAA', 'AAA-03', [['frigate', 1]], 'port');
-    expect(e.dispatch('AAA', { type: 'move', armyIds: [a.id], target: { pos: [14, 40] } }).ok).toBe(true);
+    expect(e.dispatch('AAA', { type: 'move', armyIds: [a.id], target: { pos: [13.5, 40.4] } }).ok).toBe(true);
     e.step(a.movement!.arrivalTick - e.state.tick);
-    expect(a.pos).toEqual([14, 40]); expect(a.provinceId).toBeNull();
+    expect(a.pos).toEqual([13.5, 40.4]); expect(a.provinceId).toBeNull();
     war(e, 'AAA', 'EEE');
     ok(e.dispatch('AAA', { type: 'move', armyIds: [a.id], target: { provinceId: 'EEE-04' } }));
     e.step(4000);

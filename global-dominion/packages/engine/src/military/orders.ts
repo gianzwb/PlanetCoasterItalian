@@ -6,7 +6,7 @@ import { launchAir, planAir } from './air.ts';
 import { isSea, nearestLand, nearestSea } from './gridpath.ts';
 import { afloat, applyRoute, halt } from './movement.ts';
 import { moverOf, placeOf, travel, type LegX, type Place, type Route } from './pathfinding.ts';
-import { sliceEdge, statics } from './statics.ts';
+import { nodeNear, sliceEdge, statics } from './statics.ts';
 import { detects } from './vision.ts';
 
 export interface Plan {
@@ -50,7 +50,7 @@ export function planOrder(ctx: Ctx, a: ArmyX, target: MoveTarget, attack: boolea
 /** Quanto dista dalla costa un punto in mare che le truppe di terra intendono come riva. */
 const SHORE_KM = 12, LAND_SNAP_KM = 30, SEA_SNAP_KM = 60;
 /** Punto di mare navigabile più vicino a una posizione. */
-const seaNear = (ctx: Ctx, pos: LngLat) => ctx.world.nearestNode(pos, ['sea'], 700);
+const seaNear = (ctx: Ctx, pos: LngLat) => (nodeNear(ctx.world, pos, ['sea'], 250) ?? nodeNear(ctx.world, pos, ['sea'], 700));
 /** Punto d'acqua da cui battere un bersaglio a terra. */
 function firingPoint(ctx: Ctx, pos: LngLat, range: number): Place | null {
   const n = seaNear(ctx, pos), g = ctx.world.data.grid;
@@ -174,12 +174,14 @@ function seaTarget(ctx: Ctx, a: ArmyX, pos: LngLat): Place | { error: string } {
     return nodePlace(ctx, owner && (!mayEnter(ctx, a.owner, owner) || atWar(ctx, a.owner, owner)) ? seaBeside(ctx, id) : id);
   };
   if (!g) { const n = ctx.world.nearestNode(pos, ['sea', 'port'], 1200); return n ? open(n.id) : err('Destinazione non raggiungibile.'); }
-  const sea = isSea(g, pos), port = ctx.world.nearestNode(pos, ['port'], sea ? 5 : 25);
+  const sea = isSea(g, pos), port = nodeNear(ctx.world, pos, ['port'], sea ? 5 : 25);
   if (port) return open(port.id);
+  const node = sea ? nodeNear(ctx.world, pos, ['sea'], 2) : undefined;
+  if (node) return nodePlace(ctx, node.id);
   if (sea) return { pos: [pos[0], pos[1]], at: null, wet: true };
   const p = nearestSea(g, pos, SEA_SNAP_KM);
   if (p) return { pos: p, at: null, wet: true };
-  const n = ctx.world.nearestNode(pos, ['sea', 'port'], 400);
+  const n = nodeNear(ctx.world, pos, ['sea', 'port'], 400);
   return n ? open(n.id) : err('Le navi possono raggiungere solo il mare o un porto.');
 }
 export const validPos = (p: LngLat): boolean => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[1]) <= 85 && Math.abs(p[0]) <= 360;
@@ -209,10 +211,12 @@ export function planPoints(ctx: Ctx, p: Plan, from: LngLat): LngLat[] {
 export function chase(ctx: Ctx, a: ArmyX): void {
   if (a.order.kind !== 'attackArmy' || a.battleId) return;
   const t = ctx.state.armies[a.order.targetId];
-  if (!t || !isAlive(ctx, t) || !atWar(ctx, a.owner, t.owner) || t.airborne || !detects(ctx, a.owner, t)) {
+  if (!t || !isAlive(ctx, t) || !atWar(ctx, a.owner, t.owner) || t.airborne) {
     if (a.movement) a.order = { kind: 'move' }; else a.order = { kind: 'idle' };
     return;
   }
+  // bersaglio perso di vista: si raggiunge l'ultima posizione nota, sperando di ritrovarlo
+  if (!detects(ctx, a.owner, t)) { if (!a.movement) a.order = { kind: 'idle' }; return; }
   const hold = standoff(a), d = haversineKm(a.pos, t.pos);
   if (hold > 0 && d <= hold && !a.embarked) { if (a.movement) halt(ctx, a, a.order); return; }
   if (a.movement && haversineKm(a.movement.destination.pos, t.pos) < 5) return;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { militaryStrength, militaryView, spawnUnit, editRelation } from '../../src/index.ts';
 import { full, game, hp, ok, put, putAtSea, war } from './util.ts';
+import { lineKm } from '@gd/shared';
 
 describe('gestione delle armate', () => {
   it('dividere e riunire conserva unità e salute', () => {

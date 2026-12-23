@@ -1,9 +1,9 @@
 // Percorsi: A* sul grafo di navigazione (lunghe distanze, mare, imbarchi) e sulla griglia (movimento libero), con costo = tempo.
-import { TERRAINS, haversineKm, type Army, type LngLat, type MovementLeg, type NationId, type NavEdge, type NodeId, type Terrain, type UnitTypeId } from '@gd/shared';
+import { TERRAINS, cellAt, haversineKm, isLandCell, type Army, type LngLat, type MovementLeg, type NationId, type NavEdge, type NodeId, type Terrain, type UnitTypeId } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { buildingLevel } from '../core/helpers.ts';
 import { atWar, isHeavy, mayEnter, statOf, type ArmyX } from './armies.ts';
-import { gridPath, gridReach, isSea, pullSea, seaLine, type CellCost, type GridPath } from './gridpath.ts';
+import { gridPath, gridReach, isSea, nearestLand, nearestSea, pullSea, seaLine, type CellCost, type GridPath } from './gridpath.ts';
 import { EARTH_R, edgeKm, pointOnEdge, sliceEdge, statics, type Statics } from './statics.ts';
 
 export const TRANSPORT_SPEED = 42; // km/h delle truppe imbarcate
@@ -202,6 +202,8 @@ export interface TravelOptions extends RouteOptions { /** Spostamenti in blocco 
 /** Distanza entro cui si cerca il percorso intero sulla griglia. */
 const DIRECT_KM = 450;
 const HOSTILE_AVOID = 1.3;
+/** Celle esaminate al massimo per raggiungere il grafo da zone remote. */
+const REMOTE_NODES = 60_000;
 
 function cellCost(ctx: Ctx, s: Statics, m: Mover, o: RouteOptions): CellCost {
   const owner = (p: number) => ctx.state.provinces[s.provs[p]!.id]!, foe = (n: NationId) => atWar(ctx, m.owner, n) || n === o.assumeWar;
@@ -233,6 +235,32 @@ const COAST_SLACK = 16;
 
 /** Percorso migliore fra due punti qualsiasi: griglia da vicino, grafo da lontano con i due estremi rifiniti sulla griglia. */
 export function travel(ctx: Ctx, m: Mover, from: Place, to: Place, o: TravelOptions = {}): Route | null {
+  return direct(ctx, m, from, to, o) ?? (m.naval || !ctx.world.data.grid ? null : viaBeach(ctx, m, from, to, o));
+}
+/** Coste senza porto né strade (isole minori): imbarco e sbarco sulla spiaggia, più lenti di quelli in porto. */
+const BEACH_H = 5, BEACH_KM = 90;
+function viaBeach(ctx: Ctx, m: Mover, from: Place, to: Place, o: TravelOptions): Route | null {
+  const grid = ctx.world.data.grid!, s = statics(ctx.world), cost = cellCost(ctx, s, m, o), provs = s.provs.length;
+  const shore = (p: Place, landing: boolean): { sea: Place; legs: LegX[] } | null => {
+    if (p.wet || !isLandCell(cellAt(grid, p.pos))) return null;
+    const sea = nearestSea(grid, p.pos, BEACH_KM), land = sea && nearestLand(grid, sea, 12);
+    if (!sea || !land) return null;
+    const walk = landing ? gridPath(grid, cost, provs, land, p.pos, { exactGoal: true, maxNodes: 8000 }) : gridPath(grid, cost, provs, p.pos, land, { exactGoal: true, maxNodes: 8000 });
+    if (!walk) return null;
+    const points: LngLat[] = landing ? [sea, land] : [land, sea], km = Math.max(0.5, haversineKm(sea, land)), h = BEACH_H * (m.marine ? 0.5 : 1);
+    const boat: LegX = { to: null, edge: null, mode: 'port', points, km, speed: km / h, k0: 0, k1: km }, march = walk.km > 0.05 ? [freeLeg(walk, 'land', null)] : [];
+    return { sea: { pos: sea, at: null, wet: true }, legs: landing ? [boat, ...march] : [...march, boat] };
+  };
+  const b = shore(to, true);
+  if (b) { const r = direct(ctx, m, from, b.sea, o); if (r) return assemble([...r.legs, ...b.legs], true); }
+  const a = shore(from, false);
+  if (!a) return null;
+  const r = direct(ctx, m, a.sea, to, o);
+  if (r) return assemble([...a.legs, ...r.legs], true);
+  const r2 = b && direct(ctx, m, a.sea, b.sea, o);
+  return r2 ? assemble([...a.legs, ...r2.legs, ...b.legs], true) : null;
+}
+function direct(ctx: Ctx, m: Mover, from: Place, to: Place, o: TravelOptions): Route | null {
   const grid = ctx.world.data.grid, s = statics(ctx.world);
   if (!grid) return findRoute(ctx, m, from.at ?? nearestLocus(ctx, from), to.at ?? nearestLocus(ctx, to), o);
   const provs = s.provs.length, d = haversineKm(from.pos, to.pos);
@@ -249,10 +277,10 @@ export function travel(ctx: Ctx, m: Mover, from: Place, to: Place, o: TravelOpti
     if (d <= DIRECT_KM) {
       const p = gridPath(grid, cellCost(ctx, s, m, o), provs, from.pos, to.pos, { exactGoal: to.exact === true, goalSnap: snapCells(grid.res, to) });
       if (p) {
-        const direct = assemble([freeLeg(p, 'land', to.at && 'node' in to.at && to.exact ? to.at.node : null)], false);
-        if (d < 40 || p.hours < (2.5 * d) / (m.speed * 0.6) + 4) return direct;
+        const near = assemble([freeLeg(p, 'land', to.at && 'node' in to.at && to.exact ? to.at.node : null)], false);
+        if (d < 40 || p.hours < (2.5 * d) / (m.speed * 0.6) + 4) return near;
         const alt = viaGraph(ctx, s, m, from, to, o); // giro lungo: forse conviene la strada principale o il mare
-        return alt && alt.hours < direct.hours ? alt : direct;
+        return alt && alt.hours < near.hours ? alt : near;
       }
     }
   }
@@ -264,11 +292,21 @@ function nearestLocus(ctx: Ctx, p: Place): Locus { return { node: ctx.world.near
 
 function viaGraph(ctx: Ctx, s: Statics, m: Mover, from: Place, to: Place, o: TravelOptions): Route | null {
   const grid = ctx.world.data.grid!, provs = s.provs.length, cost = cellCost(ctx, s, m, o), v = seaSpeed(m), nodes = ctx.world.nodes;
+  const remote = new Set<Place>(); // lontano da ogni strada: niente ricerca del punto d'innesto migliore
   const access = (p: Place): Locus | Access[] => {
     if (p.at) return p.at;
     if (!p.wet) {
       const near = gridReach(grid, cost, provs, p.pos, (c) => s.landCells.get(c), 4, 220, 5000);
-      return near.length ? near : gridReach(grid, cost, provs, p.pos, (c) => s.landCells.get(c), 3, 700, 30_000);
+      if (near.length) return near;
+      remote.add(p);
+      const wide = gridReach(grid, cost, provs, p.pos, (c) => s.landCells.get(c), 2, 1200, 40_000);
+      if (wide.length) return wide;
+      // regioni remote, senza strade per centinaia di chilometri: si punta dritti al nodo più vicino in linea d'aria
+      const far: { id: number; km: number }[] = [];
+      s.nodeGrid.each(p.pos[0], p.pos[1], 1400, (n) => { if (n.kind === 'land') far.push({ id: n.id, km: haversineKm(n.pos, p.pos) }); });
+      far.sort((a, b) => a.km - b.km || a.id - b.id);
+      for (const x of far.slice(0, 2)) { const g = gridPath(grid, cost, provs, p.pos, nodes[x.id]!.pos, { exactGoal: true, maxNodes: REMOTE_NODES }); if (g) return [{ node: x.id, hours: g.hours }]; }
+      return [];
     }
     const list: { id: number; km: number }[] = [], slack = isSea(grid, p.pos) ? 0 : COAST_SLACK;
     for (let r = 500; r <= 2000 && !list.length; r *= 2) s.nodeGrid.each(p.pos[0], p.pos[1], r, (n) => { if (n.kind === 'sea') { const km = haversineKm(n.pos, p.pos); if (km <= r) list.push({ id: n.id, km }); } });
@@ -286,8 +324,8 @@ function viaGraph(ctx: Ctx, s: Statics, m: Mover, from: Place, to: Place, o: Tra
   if (!to.at) {
     if (to.wet) { const l = seaEnd(ctx, m, provs, nodes[last]!.pos, to.pos, v, null); if (!l) return null; legs.push(l); } else {
       let k = legs.length; // k = primo tratto sostituito
-      while (k > 0 && legs[k - 1]!.mode === 'land' && legs[k - 1]!.edge !== null && (k === legs.length || haversineKm(startOf(ctx, legs[k]!), to.pos) < 90) && (k > 1 || Array.isArray(start) || 'node' in start)) k--;
-      const done = attach(k, legs.length, (i) => (i < legs.length ? startNode(ctx, legs[i]!) : last), (n) => gridPath(grid, cost, provs, nodes[n]!.pos, to.pos, { exactGoal: to.exact === true, goalSnap: snapCells(grid.res, to) }));
+      while (!remote.has(to) && k > 0 && legs[k - 1]!.mode === 'land' && legs[k - 1]!.edge !== null && (k === legs.length || haversineKm(startOf(ctx, legs[k]!), to.pos) < 90) && (k > 1 || Array.isArray(start) || 'node' in start)) k--;
+      const done = attach(k, legs.length, (i) => (i < legs.length ? startNode(ctx, legs[i]!) : last), (n) => gridPath(grid, cost, provs, nodes[n]!.pos, to.pos, { exactGoal: to.exact === true, goalSnap: snapCells(grid.res, to), maxNodes: REMOTE_NODES }));
       if (!done) return null;
       legs.splice(done.at, Infinity, freeLeg(done.path, 'land', null));
     }
@@ -295,8 +333,8 @@ function viaGraph(ctx: Ctx, s: Statics, m: Mover, from: Place, to: Place, o: Tra
   if (!from.at) {
     if (from.wet) { const l = seaEnd(ctx, m, provs, from.pos, nodes[first]!.pos, v, first); if (!l) return null; legs.unshift(l); } else {
       let k = 0; // tratti iniziali sostituiti
-      while (k < legs.length && legs[k]!.mode === 'land' && legs[k]!.edge !== null && legs[k]!.to !== null && (k === 0 || haversineKm(nodes[legs[k - 1]!.to!]!.pos, from.pos) < 90)) k++;
-      const done = attach(-k, 0, (i) => (i < 0 ? legs[-i - 1]!.to! : first), (n) => gridPath(grid, cost, provs, from.pos, nodes[n]!.pos, { exactGoal: true }));
+      while (!remote.has(from) && k < legs.length && legs[k]!.mode === 'land' && legs[k]!.edge !== null && legs[k]!.to !== null && (k === 0 || haversineKm(nodes[legs[k - 1]!.to!]!.pos, from.pos) < 90)) k++;
+      const done = attach(-k, 0, (i) => (i < 0 ? legs[-i - 1]!.to! : first), (n) => gridPath(grid, cost, provs, from.pos, nodes[n]!.pos, { exactGoal: true, maxNodes: REMOTE_NODES }));
       if (!done) return null;
       const n = done.at < 0 ? legs[-done.at - 1]!.to! : first;
       legs.splice(0, -done.at, freeLeg(done.path, 'land', n));

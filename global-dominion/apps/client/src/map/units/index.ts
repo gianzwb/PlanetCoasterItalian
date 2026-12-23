@@ -349,9 +349,9 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
       const e = drawPath(s.preview.points, s.preview.ok ? (s.preview.attack ? '#ff7a5c' : '#f0c45c') : '#8a9299', now, 3);
       if (e && s.preview.ok) label(`${Math.round(s.preview.km).toLocaleString('it-IT')} km · ${time(s, s.preview.arrivalTick)}`, e.x, e.y - 18, '#f0c45c');
     }
-    drawDraft(s, elapsed, now);
     tokens = buildTokens(s, zoom, now);
     for (const t of tokens) drawToken(t, zoom, now, s);
+    drawDraft(s, elapsed, now); // sopra le unità: le tappe si devono poter leggere e afferrare
     for (const b of s.battles) if (s.speed && Math.random() < 0.02 * s.speed) addEffect('shell', b.pos);
     drawEffects(g, now, Math.max(0.6, Math.min(1.6, (zoom - 1) / 4)), project);
     if (box) {

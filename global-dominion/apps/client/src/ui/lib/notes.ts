@@ -21,13 +21,13 @@ const GROUP: Partial<Record<GameEvent['type'], { good: Say; bad: Say }>> = {
   armyArrived: { good: (n) => `${n} armate a destinazione`, bad: (n) => `${n} armate con ordini interrotti` },
 };
 type Spot = Pick<GameEvent, 'pos' | 'provinceId'>;
-export interface Note { type: GameEvent['type']; bad: boolean; severity: GameEvent['severity']; rank: number; places: string[]; at: Spot[]; title: string; body?: string; pos: GameEvent['pos'] }
+export interface Note { type: GameEvent['type']; bad: boolean; severity: GameEvent['severity']; rank: number; places: string[]; at: Spot[]; title: string; body?: string; pos: GameEvent['pos']; cityId?: string }
 const WEIGHT = { info: 0, good: 0, warning: 1, danger: 2 } as const;
 const near = (a: Spot, b: Spot) => (!!a.provinceId && a.provinceId === b.provinceId) || (!!a.pos && !!b.pos && haversineKm(a.pos, b.pos) < 80);
 export function noteOf(e: GameEvent, city?: string): Note {
   // «marketTrade» è anche il bottino di guerra: solo quello appartiene al combattimento
   const rank = e.type === 'marketTrade' && e.data?.side !== 'loot' ? 0 : (RANK[e.type] ?? 0);
-  return { type: e.type, bad: e.severity === 'danger' || (e.severity === 'warning' && e.type !== 'battleStarted'), severity: e.severity, rank, places: city ? [city] : [], at: [e], title: e.title, body: e.body, pos: e.pos };
+  return { type: e.type, bad: e.severity === 'danger' || (e.severity === 'warning' && e.type !== 'battleStarted'), severity: e.severity, rank, places: city ? [city] : [], at: [e], title: e.title, body: e.body, pos: e.pos, cityId: typeof e.data?.cityId === 'string' ? e.data.cityId : undefined };
 }
 /** Confronta una nota con una precedente: 'drop' = non serve, Note = prende il posto della vecchia, null = indipendenti. */
 export function merge(old: Note, n: Note): 'drop' | Note | null {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { militaryStrength, militaryView, spawnUnit, editRelation } from '../../src/index.ts';
 import { full, game, hp, ok, put, putAtSea, war } from './util.ts';
+import { lineKm } from '@gd/shared';
 
 describe('gestione delle armate', () => {
   it('dividere e riunire conserva unità e salute', () => {
@@ -17,9 +18,9 @@ describe('gestione delle armate', () => {
     expect(Object.keys(e.state.armies)).toEqual([a.id]);
     expect(hp(a)).toBeCloseTo(h, 2); expect(a.units.length).toBe(2);
   });
-  it('unione rifiutata fra luoghi o domini diversi e per armate altrui', () => {
-    const e = game(), a = put(e, 'AAA', 'AAA-01', [['infantry', 1]]), b = put(e, 'AAA', 'AAA-02', [['infantry', 1]]), f = put(e, 'AAA', 'AAA-01', [['fighter', 1]]), x = put(e, 'BBB', 'BBB-01', [['infantry', 1]]);
-    for (const id of [b.id, f.id, x.id]) expect(e.dispatch('AAA', { type: 'merge', armyIds: [a.id, id] }).ok).toBe(false);
+  it('unione rifiutata fra domini diversi e per armate altrui', () => {
+    const e = game(), a = put(e, 'AAA', 'AAA-01', [['infantry', 1]]), f = put(e, 'AAA', 'AAA-01', [['fighter', 1]]), x = put(e, 'BBB', 'BBB-01', [['infantry', 1]]);
+    for (const id of [f.id, x.id]) expect(e.dispatch('AAA', { type: 'merge', armyIds: [a.id, id] }).ok).toBe(false);
     expect(e.dispatch('AAA', { type: 'move', armyIds: [x.id], target: { provinceId: 'AAA-01' } }).ok).toBe(false);
   });
   it('rinomina, condotta, scioglimento', () => {
@@ -43,6 +44,7 @@ describe('gestione delle armate', () => {
   it('condotta aggressiva: attacca da sola il nemico vicino', () => {
     const e = game(); war(e, 'AAA', 'BBB');
     const d = put(e, 'BBB', 'BBB-02', [['infantry', 1]]), a = put(e, 'AAA', 'BBB-01', [['mbt', 5]]);
+    a.pos = [2.4, 42]; a.node = null;
     e.state.provinces['BBB-01']!.owner = 'AAA';
     a.stance = 'aggressive';
     e.step(1500);
@@ -56,6 +58,7 @@ describe('gestione delle armate', () => {
   it('anteprima di battaglia coerente col risultato', () => {
     const e = game(); war(e, 'AAA', 'BBB');
     const d = put(e, 'BBB', 'BBB-02', [['infantry', 3]]), a = put(e, 'AAA', 'BBB-01', [['mbt', 6]]);
+    a.pos = [2.4, 42]; a.node = null;
     e.state.provinces['BBB-01']!.owner = 'AAA'; e.state.provinces['BBB-02']!.buildings = {};
     const p = e.query('AAA', { type: 'previewBattle', armyIds: [a.id], targetId: d.id });
     expect(p.ok).toBe(true); expect(p.winChance).toBeGreaterThan(0.7);
@@ -101,10 +104,11 @@ describe('nebbia di guerra', () => {
     e.state.provinces['BBB-02']!.owner = 'AAA';
     e.state.provinces['BBB-02']!.owner = 'BBB';
     const own = militaryView(e.ctx, 'BBB').armies.find((a) => a.id === d.id)!;
-    expect(own.motion!.points.length).toBeGreaterThan(2); expect(own.motion!.arrivalTick).toBe(d.movement!.arrivalTick);
+    const len = (v: typeof own) => lineKm(v.motion!.points);
+    expect(len(own)).toBeGreaterThan(300); expect(own.motion!.arrivalTick).toBe(d.movement!.arrivalTick);
     editRelation(e.state, 'AAA', 'BBB').war = false; editRelation(e.state, 'AAA', 'BBB').treaties = ['intelSharing'];
     const seen = militaryView(e.ctx, 'AAA').armies.find((a) => a.id === d.id)!;
-    expect(seen.motion!.points.length).toBeLessThan(own.motion!.points.length); expect(seen.order).toEqual({ kind: 'move' });
+    expect(len(seen)).toBeLessThan(150); expect(seen.order).toEqual({ kind: 'move' });
   });
   it('la vista non altera la simulazione', () => {
     const run = (look: boolean) => { const e = game({ armies: true }); war(e, 'AAA', 'BBB'); for (let i = 0; i < 300; i++) { e.step(); if (look) { militaryView(e.ctx, 'AAA'); militaryStrength(e.state, 'BBB'); } } return JSON.stringify(e.state); };

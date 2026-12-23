@@ -1,13 +1,14 @@
-// Simulazione lunga senza grafica: npx tsx packages/engine/test/military/soak.mts [giorni] [seme] [world.json] [nazione]
+// Simulazione lunga senza grafica: npx tsx packages/engine/test/military/soak.mts [giorni] [seme] [cartella del mondo] [nazione]
 import { existsSync, readFileSync } from 'node:fs';
-import { UNITS, type WorldData } from '@gd/shared';
+import { UNITS, loadWorld, type WorldData } from '@gd/shared';
 import { GameEngine, militaryView } from '../../src/index.ts';
 import { SYSTEMS } from '../../src/core/registry.ts';
 import { createBigWorld } from './bigWorld.ts';
 import { audit } from './audit.ts';
 
-const [days = '30', seed = '1', file = 'apps/client/public/world/world.json', who] = process.argv.slice(2);
-const world: WorldData = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : createBigWorld();
+const [days = '30', seed = '1', dir = 'apps/client/public/world', who] = process.argv.slice(2);
+const read = async (n: string): Promise<unknown> => JSON.parse(readFileSync(`${dir}/${n}`, 'utf8'));
+const world: WorldData = existsSync(`${dir}/navgrid.json`) ? await loadWorld(read) : existsSync(`${dir}/world.json`) && ((await read('world.json')) as WorldData).cities ? ((await read('world.json')) as WorldData) : createBigWorld();
 const human = who ?? (world.nations.some((n) => n.id === 'ITA') ? 'ITA' : world.nations[0]!.id);
 const cost = new Map<string, number>();
 for (const s of SYSTEMS) for (const k of ['tick', 'hourly', 'daily'] as const) { const f = s[k]; if (f) (s as unknown as Record<string, unknown>)[k] = (ctx: never) => { const t = performance.now(); (f as (c: never) => void).call(s, ctx); cost.set(`${s.id}.${k}`, (cost.get(`${s.id}.${k}`) ?? 0) + performance.now() - t); }; }

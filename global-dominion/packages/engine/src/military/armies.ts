@@ -1,6 +1,6 @@
 // Funzioni di base sulle armate: creazione, statistiche, relazioni memorizzate per fase.
 import {
-  UNITS, relationKey, unitStats, type Army, type Domain, type GameState, type LngLat, type NationId, type NodeId, type ProvinceId, type UnitLevelStats, type UnitStack, type UnitTypeDef, type UnitTypeId,
+  UNITS, haversineKm, relationKey, unitStats, type Army, type Domain, type GameState, type LngLat, type NationId, type NodeId, type ProvinceId, type UnitLevelStats, type UnitStack, type UnitTypeDef, type UnitTypeId,
 } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { areAllied, buildingLevel, canEnter, isAtWar, sharesIntel } from '../core/helpers.ts';
@@ -14,6 +14,8 @@ export interface ArmyX extends Army {
   /** Tick dell'ultimo colpo a distanza subito: per la vista e per la stance 'return_fire'. */
   hitTick?: number;
   hitBy?: string;
+  /** Da quando è ferma: misura l'occupazione delle province e lo stazionamento. */
+  restTick?: number;
 }
 
 /* ── Stato derivato (mai salvato) ── */
@@ -64,6 +66,18 @@ export function atWar(ctx: Ctx, a: NationId, b: NationId): boolean {
 export const friends = (ctx: Ctx, a: NationId, b: NationId): boolean => (rel(ctx, a, b) & (ALLY | WAR)) === ALLY;
 export const intel = (ctx: Ctx, a: NationId, b: NationId): boolean => (rel(ctx, a, b) & (INTEL | WAR)) === INTEL;
 export const mayEnter = (ctx: Ctx, a: NationId, b: NationId): boolean => (rel(ctx, a, b) & ENTER) !== 0;
+
+/** Stesso luogo ai fini di unione, schieramento e rifornimento. */
+export const SAME_KM = 3;
+export const sameSpot = (a: Pick<Army, 'pos' | 'node'>, b: Pick<Army, 'pos' | 'node'>): boolean => (a.node !== null && a.node === b.node) || (Math.abs(a.pos[1] - b.pos[1]) < 0.03 && haversineKm(a.pos, b.pos) < SAME_KM);
+/** Nome del luogo per i messaggi: la città vicina oppure la provincia. */
+export function placeName(ctx: Ctx, pos: LngLat, id: ProvinceId): string {
+  const st = ctx.world.province(id);
+  if (haversineKm(pos, st.center) < 20) return st.cityName;
+  let best = st.name, bd = 20;
+  for (const c of ctx.world.citiesOf(id)) { const d = haversineKm(pos, c.pos); if (d < bd) { bd = d; best = c.name; } }
+  return best;
+}
 
 /* ── Statistiche ── */
 export const defOf = (u: Pick<UnitStack, 'type'>): UnitTypeDef => UNITS[u.type];

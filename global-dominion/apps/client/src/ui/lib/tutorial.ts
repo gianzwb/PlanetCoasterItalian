@@ -21,8 +21,10 @@ export const useSteps = create<{ done: StepId[]; mark(ids: StepId[]): void; rese
 });
 function detect(s: GameStore, p: GameStore, done: StepId[]): StepId[] {
   const out: StepId[] = [], need = (i: StepId) => !done.includes(i), me = s.playerNationId;
-  if (need('capital') && s.selectedProvinceId && s.selectedProvinceId === s.me?.capitalProvinceId) out.push('capital');
-  if (s.provinces !== p.provinces && (need('produce') || need('build'))) for (const id in s.provinces) { const v = s.provinces[id]!; if (v.owner !== me) continue; if (v.production) out.push('produce'); if (v.construction) out.push('build'); }
+  if (need('capital') && s.me && (s.selectedProvinceId ?? (s.selectedCityId && s.cityById[s.selectedCityId]?.provinceId)) === s.me.capitalProvinceId) out.push('capital');
+  const mine = (id: string) => s.provinces[id]?.owner === me;
+  if (s.cities !== p.cities && (need('produce') || need('build'))) for (const id in s.cities) { const c = s.cities[id]!; if (!(c.production || c.construction) || !mine(c.provinceId)) continue; if (c.production) out.push('produce'); if (c.construction) out.push('build'); }
+  if (s.provinces !== p.provinces && need('build') && Object.values(s.provinces).some((v) => v.owner === me && v.construction)) out.push('build');
   if (need('research') && s.me?.research.length) out.push('research');
   if (need('move') && s.armies !== p.armies) for (const id in s.armies) if (s.armies[id]!.owner === me && s.armies[id]!.motion) { out.push('move'); break; }
   if (need('market') && s.events !== p.events && s.events.some((e) => e.type === 'marketTrade' && !!me && e.audience.includes(me))) out.push('market');

@@ -43,6 +43,8 @@ export const RESOURCE: Record<ResourceId, { name: string; color: string }> = {
   electronics: { name: 'Elettronica', color: '#6fb7c9' }, rareEarths: { name: 'Terre rare', color: '#b598d3' }, manpower: { name: 'Manodopera', color: '#d8b295' },
 };
 export const TERRAIN: Record<Terrain, string> = { plains: 'Pianura', forest: 'Foresta', hills: 'Colline', mountains: 'Montagna', desert: 'Deserto', jungle: 'Giungla', tundra: 'Tundra', urban: 'Area urbana', swamp: 'Palude' };
+/** Rango della città, da CityStatic.tier. */
+export const CITY_TIER: Record<1 | 2 | 3, string> = { 1: 'Cittadina', 2: 'Grande città', 3: 'Metropoli' };
 export const CONTINENT: Record<Continent, string> = { europe: 'Europa', asia: 'Asia', africa: 'Africa', north_america: 'Nord America', south_america: 'Sud America', oceania: 'Oceania' };
 export const TIER: Record<NationTier, { name: string; start: string; level: number }> = {
   1: { name: 'Superpotenza', start: 'Molto facile', level: 1 }, 2: { name: 'Grande potenza', start: 'Facile', level: 2 }, 3: { name: 'Potenza regionale', start: 'Media', level: 3 },

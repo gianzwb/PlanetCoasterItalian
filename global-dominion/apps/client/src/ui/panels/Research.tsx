@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { RESOURCE_IDS, TECHS, UNITS, type NationState, type TechBranch, type TechDef } from '@gd/shared';
 import { useGame } from '../../game/store.ts';
 import { BRANCH, LEVEL, duration, ticksLeft } from '../lib/format.ts';
-import { useLayout, useLive, useMyProvinces } from '../lib/hooks.ts';
+import { useLayout, useLive, useMyCities } from '../lib/hooks.ts';
 import { missingTechs, researchSpeed, techStatus, type TechStatus } from '../lib/rules.ts';
 import { ask } from '../lib/ui.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
@@ -26,7 +26,7 @@ const STATUS: Record<TechStatus, { label: string; cls: string }> = {
 export function ResearchPanel() {
   const side = useLayout() === 'side', me = useGame((s) => s.me), arg = useGame((s) => s.panelArg), tick = useGame((s) => Math.floor(s.tick / 30) * 30), cmd = useGame((s) => s.command), close = () => useGame.getState().openPanel(null);
   const [sel, setSel] = useState<string | null>(arg && TECHS[arg] ? arg : null), [branch, setBranch] = useState<TechBranch>((arg && TECHS[arg]?.branch) || 'infantry');
-  const provinces = useMyProvinces(), labs = useMemo(() => provinces.reduce((n, p) => n + (p.buildings?.research_lab ?? 0), 0), [provinces]);
+  const cities = useMyCities(), labs = useMemo(() => cities.reduce((n, x) => n + (x.c.buildings.research_lab ?? 0), 0), [cities]);
   if (!me) return null;
   const free = me.researchSlots - me.research.length, tech = sel ? TECHS[sel] : undefined, cols = Math.max(...LINES[branch].map((l) => l.techs.length));
   return (

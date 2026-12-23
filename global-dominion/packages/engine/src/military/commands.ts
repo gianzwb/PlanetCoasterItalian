@@ -4,7 +4,7 @@ import { OK, fail, type CommandHandlers, type Ctx, type QueryHandlers } from '..
 import {
   addStacks, aircraftOn, carrierSlots, condition, createArmy, detach, friends, newEpoch, touch, unitCount, type ArmyX,
 } from './armies.ts';
-import { fly, goHome, inReach } from './air.ts';
+import { airPatrol, airRecall, mergeAir, splitAir } from './air.ts';
 import { applyDamage, envAt, forecast, powerOf, removeArmy, retreat } from './combat.ts';
 import { syncGrid } from './grid-sync.ts';
 import { afloat, halt, ticksFor } from './movement.ts';
@@ -50,18 +50,16 @@ export const militaryCommands: CommandHandlers = {
       if (r.ok) a.order = { kind: 'patrol', center: a.movement ? [...a.movement.destination.pos] : [a.pos[0], a.pos[1]], radiusKm: c.radiusKm ?? 60 };
       return r;
     }
-    if (!inReach(ctx, a, c.pos)) return fail('Zona fuori dal raggio operativo dalla base.');
-    fly(ctx, a, c.pos, { kind: 'patrol', center: [c.pos[0], c.pos[1]], radiusKm: c.radiusKm ?? 60 });
-    return OK;
+    return airPatrol(ctx, a, c.pos, c.radiusKm);
   }),
   stop: (ctx, n, c) => each(ctx, n, c.armyIds, (a) => {
-    if (a.domain === 'air') { if (a.airborne) goHome(ctx, a); return OK; }
+    if (a.domain === 'air') return airRecall(ctx, a);
     if (a.battleId) { a.order = { kind: 'idle' }; return OK; }
     halt(ctx, a);
     return OK;
   }),
   returnToBase: (ctx, n, c) => each(ctx, n, c.armyIds, (a) => {
-    if (a.domain === 'air') { if (!a.airborne) return fail('Il reparto è già alla base.'); goHome(ctx, a); return OK; }
+    if (a.domain === 'air') return airRecall(ctx, a);
     let best: string | null = null, bd = Infinity;
     for (const id in ctx.state.provinces) {
       const p = ctx.state.provinces[id]!, st = ctx.world.province(id);
@@ -83,6 +81,7 @@ export const militaryCommands: CommandHandlers = {
       if (!same || a.embarked !== b.embarked) return fail('Le armate devono trovarsi nello stesso luogo.');
     }
     for (const b of list.slice(1)) {
+      mergeAir(a, b);
       addStacks(a, b.units);
       a.nextFireTick = Math.max(a.nextFireTick, b.nextFireTick);
       for (const f of aircraftOn(ctx.state, b.id)) f.base = { carrierId: a.id };
@@ -104,7 +103,7 @@ export const militaryCommands: CommandHandlers = {
     if (!total) return fail('Seleziona le unità da distaccare.');
     if (total >= unitCount(a)) return fail('Deve restare almeno un’unità nell’armata originale.');
     const stacks = detach(ctx, a, take);
-    const b = createArmy(ctx, n, stacks, a, { stance: a.stance, embarked: a.embarked, base: a.base ? { ...a.base } : null, nextFireTick: a.nextFireTick, heading: a.heading, at: a.at ? { ...a.at } : null });
+    const b = createArmy(ctx, n, stacks, a, { stance: a.stance, embarked: a.embarked, base: a.base ? { ...a.base } : null, air: splitAir(a), nextFireTick: a.nextFireTick, heading: a.heading, at: a.at ? { ...a.at } : null });
     // gli aerei imbarcati seguono la portaerei rimasta con posti sufficienti
     if (carrierSlots(b)) {
       let room = carrierSlots(a);
@@ -153,7 +152,7 @@ export const militaryQueries: QueryHandlers = {
     const { p, a } = best;
     return {
       ok: true, points: planPoints(ctx, p, a.pos), km: Math.round(p.km), hours: p.hours, arrivalTick: ctx.state.tick + (p.legs.length ? ticksFor(p.hours) : 0),
-      ...(p.war ? { willDeclareWarOn: p.war } : {}), ...(p.embarks ? { embarks: true } : {}),
+      ...(p.war ? { willDeclareWarOn: p.war } : {}), ...(p.embarks ? { embarks: true } : {}), ...(p.warning ? { warning: p.warning } : {}), ...(p.fuel ? { fuel: p.fuel } : {}),
     };
   },
   previewBattle(ctx, n, q): QueryResults['previewBattle'] {

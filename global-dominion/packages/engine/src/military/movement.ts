@@ -15,8 +15,28 @@ export function remainingHours(a: Army): number {
   const m = a.movement;
   if (!m) return 0;
   let h = 0;
-  m.legs.forEach((l, i) => { h += (l.km - (i === 0 ? m.progressKm : 0)) / l.speed; });
+  m.legs.forEach((l, i) => { h += i === 0 && l.speeds ? l.km / l.speed - hoursAlong(l, m.progressKm) : (l.km - (i === 0 ? m.progressKm : 0)) / l.speed; });
   return h;
+}
+/** Ore per percorrere i primi `km` di un tratto con velocità variabile. */
+function hoursAlong(l: MovementLeg, km: number): number {
+  let h = 0, left = km;
+  for (let i = 1; i < l.points.length && left > 0; i++) { const d = Math.min(left, haversineKm(l.points[i - 1]!, l.points[i]!)); h += d / l.speeds![i - 1]!; left -= d; }
+  return h;
+}
+/** Avanza su un tratto a velocità variabile: km raggiunti e ore avanzate. */
+function glide(l: MovementLeg, km: number, dt: number): { km: number; rest: number } {
+  let at = 0;
+  for (let i = 1; i < l.points.length; i++) {
+    const d = haversineKm(l.points[i - 1]!, l.points[i]!), end = at + d;
+    if (end > km) {
+      const v = l.speeds![i - 1]!, h = (end - km) / v;
+      if (h > dt) return { km: km + dt * v, rest: 0 };
+      dt -= h; km = end;
+    }
+    at = end;
+  }
+  return { km: l.km, rest: dt };
 }
 export const ticksFor = (hours: number): number => Math.max(1, Math.ceil(hours * TICKS_PER_HOUR - 1e-6));
 export function reschedule(ctx: Ctx, a: Army): void { if (a.movement) a.movement.arrivalTick = ctx.state.tick + ticksFor(remainingHours(a)); }
@@ -96,11 +116,15 @@ export function tryCapture(ctx: Ctx, a: ArmyX, node: number): void {
 /** Avanza di un tick. */
 export function advance(ctx: Ctx, a: ArmyX): void {
   const m = a.movement!, tick = ctx.state.tick, s = statics(ctx.world);
-  let dt = tick >= m.arrivalTick ? Infinity : DT;
+  let dt = tick >= m.arrivalTick && m.legs.length === 1 ? Infinity : DT;
   for (;;) {
     const leg = m.legs[0] as LegX, left = (leg.km - m.progressKm) / leg.speed;
-    if (left > dt + 1e-9) { m.progressKm += dt * leg.speed; break; }
-    if (leg.edge === null) { // volo: un solo tratto
+    if (leg.edge === null && Number.isFinite(dt) && leg.speeds) {
+      const g = glide(leg, m.progressKm, dt);
+      if (g.km < leg.km - 1e-6) { m.progressKm = g.km; break; }
+      if (m.legs.length > 1) { m.legs.shift(); m.progressKm = 0; dt = g.rest; if (a.route?.status === 'active') a.route.next = a.route.loop ? (a.route.next + 1) % a.route.points.length : a.route.next + 1; continue; }
+    } else if (left > dt + 1e-9) { m.progressKm += dt * leg.speed; break; }
+    if (leg.edge === null) { // volo: ultimo tratto
       a.pos = [...leg.points[leg.points.length - 1]!];
       if (leg.points.length > 1) a.heading = bearing(leg.points[leg.points.length - 2]!, a.pos);
       return airArrived(ctx, a);

@@ -239,7 +239,10 @@ export function militaryView(ctx: Ctx, me: NationId): { armies: ArmyView[]; batt
   list.forEach((a, i) => {
     // un contatto appena perso resta sullo schermo per qualche minuto, poi diventa un ultimo avvistamento
     const x = book[a.id], level = seen[i] || (x && s.tick - x.tick <= LINGER ? 1 : 0);
-    if (level) { armies.push(viewOf(ctx, a, level as 1 | 2, a.owner === me)); known.add(a.id); }
+    if (!level) return;
+    const v = viewOf(ctx, a, level as 1 | 2, a.owner === me);
+    if (!seen[i]) v.seenTick = x!.tick; // non è più osservato in questo momento
+    armies.push(v); known.add(a.id);
   });
   for (const id in book) if (!known.has(id)) armies.push(staleView(ctx, book[id]!));
   const battles: Battle[] = [];

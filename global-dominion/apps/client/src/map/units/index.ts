@@ -122,7 +122,7 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
         continue;
       }
       // ferme: sopra il punto della città, per non coprirne nome ed edifici
-      const lift = moving || a.airborne || a.domain === 'sea' || a.embarked || a.intel === 'stale' || !inTown(s, a) ? 0 : zoom < 3.6 ? 12 : zoom < 4.4 ? 18 : 22 + spriteSize(zoom) * 0.42;
+      const lift = moving || a.airborne || a.domain === 'sea' || a.embarked || !inTown(s, a) ? 0 : a.intel === 'stale' || a.leadUnit === null ? 26 : zoom < 3.6 ? 12 : zoom < 4.4 ? 18 : 22 + spriteSize(zoom) * 0.42;
       const t: Token = { ids: [id], lead: a, x, y: y - lift, r: 0, heading, side, size: a.size, hp: a.hp, moving, selected, battle: a.inBattle, alt: flying ? Math.min(1, Math.max(0.15, live.v * 1.05)) : 0, trail: flying && zoom >= 4.4 ? trail : null };
       out.push(t);
       if (!selected && !(moving && zoom >= 4)) cells.set(key, t);
@@ -177,7 +177,7 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
 
   /** Ultimo avvistamento: sagoma tratteggiata e spenta, con l'età dell'informazione. */
   const drawStale = (t: Token, s: GameStore) => {
-    const { x, y, lead } = t, hours = Math.max(0, Math.round((s.tick - lead.seenTick) / 30));
+    const { x, y, lead } = t, min = Math.max(2, (s.tick - lead.seenTick) * 2);
     g.save(); g.globalAlpha = 0.72;
     if (t.selected) { g.strokeStyle = '#f0c45c'; g.lineWidth = 2; g.beginPath(); g.ellipse(x, y, 26, 17, 0, 0, Math.PI * 2); g.stroke(); }
     g.fillStyle = 'rgba(30,36,41,.85)'; g.strokeStyle = SIDE[t.side]; g.lineWidth = 1.5; g.setLineDash([4, 3]);
@@ -185,7 +185,7 @@ export function attachUnitLayer(map: MlMap, container: HTMLElement): UnitLayer {
     g.strokeStyle = '#aeb6bc'; g.fillStyle = '#aeb6bc'; g.lineWidth = 1.3; drawSymbol(g, lead.leadUnit, x - 6, y, 14, 10);
     g.font = `700 14px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', x + 9, y + 1);
     g.font = `600 11px ${FONT}`; g.lineWidth = 3; g.strokeStyle = 'rgba(8,12,15,.85)';
-    const age = hours < 1 ? 'visto ora' : `${hours} h fa`; g.strokeText(age, x, y + 18); g.fillStyle = '#cfd5d9'; g.fillText(age, x, y + 18);
+    const age = min < 60 ? `${min} min fa` : `${Math.round(min / 60)} h fa`; g.strokeText(age, x, y - 18); g.fillStyle = '#cfd5d9'; g.fillText(age, x, y - 18);
     g.restore();
     t.r = 20;
   };

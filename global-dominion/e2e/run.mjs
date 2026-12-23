@@ -181,11 +181,12 @@ async function fog(g, when, expected = 0) {
     const all = Object.values(s.armies), me = s.playerNationId;
     const radar = all.filter((a) => a.owner === me && a.radar > 0).map((a) => [...a.pos, a.radar]);
     for (const c of s.world.cities) if (s.provinces[c.provinceId].owner === me) { const b = s.cities[c.id].buildings; radar.push([...c.pos, Math.max(b.air_base ? 160 + 40 * b.air_base : 0, b.naval_base ? 80 + 20 * b.naval_base : 0)]); }
-    return { f: all.filter((a) => a.owner !== me && a.intel !== 'stale').map((a) => ({ p: a.pos, full: a.intel === 'full' })), stale: all.filter((a) => a.intel === 'stale').length, v: s.vision, radar };
+    return { f: all.filter((a) => a.owner !== me && a.intel !== 'stale').map((a) => ({ p: a.pos, full: a.intel === 'full', ago: s.tick - a.seenTick, id: `${a.owner} ${a.domain} ${a.intel}${a.airborne ? ' in volo' : ''} visto ${s.tick - a.seenTick} tick fa` })), stale: all.filter((a) => a.intel === 'stale').length, v: s.vision, radar };
   });
   const within = (list, p, slack) => list.some((c) => km([c[0], c[1]], p) <= c[2] + slack);
-  const loose = seen.f.filter((a) => !within(seen.v, a.p, 15) && (a.full || !within(seen.radar, a.p, 15)));
-  check(`nebbia (${when}): unità altrui visibili solo entro vista e radar`, loose.length === 0 && seen.f.length >= expected, `${seen.f.length} viste, ${loose.length} senza copertura, ${seen.stale} avvistamenti non aggiornati`);
+  // un contatto appena perso resta segnato per 30 minuti (15 tick), con l'ora dell'ultima osservazione
+  const loose = seen.f.filter((a) => !(a.ago > 0 && a.ago <= 16 && !a.full) && !within(seen.v, a.p, 15) && (a.full || !within(seen.radar, a.p, 15)));
+  check(`nebbia (${when}): unità altrui visibili solo entro vista e radar`, loose.length === 0 && seen.f.length >= expected, `${seen.f.length} viste, ${loose.length} senza copertura, ${seen.stale} avvistamenti non aggiornati${loose.length ? `; ${JSON.stringify(loose)}` : ''}`);
 }
 /** Movimento libero, rotte a tappe, nebbia di guerra. */
 async function mobilita() {

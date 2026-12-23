@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { ArmyView, NationId, NationStatic, ProvinceView, Relation } from '@gd/shared';
+import type { ArmyView, CityStatic, CityView, NationId, NationStatic, ProvinceView, Relation } from '@gd/shared';
 import { relationKey } from '@gd/shared';
 import { liveTick, useGame } from '../../game/store.ts';
 
@@ -40,8 +40,13 @@ export function useMyProvinces(): ProvinceView[] {
   const provinces = useGame((s) => s.provinces), me = useGame((s) => s.playerNationId);
   return useMemo(() => Object.values(provinces).filter((p) => p.owner === me), [provinces, me]);
 }
-/** Città proprie che possono produrre ma sono ferme. */
-export const isIdle = (p: ProvinceView): boolean => !p.production && !p.queue?.length && !p.construction && !!(p.buildings?.army_base || p.buildings?.air_base || p.buildings?.naval_base);
+export interface MyCity { c: CityView; st: CityStatic; p: ProvinceView }
+export function useMyCities(): MyCity[] {
+  const mine = useMyProvinces(), cities = useGame((s) => s.cities), by = useGame((s) => s.cityById), prov = useGame((s) => s.provinceById);
+  return useMemo(() => mine.flatMap((p) => (prov[p.id]?.cityIds ?? []).flatMap((id) => { const c = cities[id], st = by[id]; return c && st ? [{ c, st, p }] : []; })), [mine, cities, by, prov]);
+}
+/** Città che possono produrre ma sono ferme. */
+export const isIdle = (c: CityView): boolean => !c.production && !c.queue?.length && !c.construction && !!(c.buildings.army_base || c.buildings.air_base || c.buildings.naval_base);
 export function useMyArmies(): ArmyView[] {
   const armies = useGame((s) => s.armies), me = useGame((s) => s.playerNationId);
   return useMemo(() => Object.values(armies).filter((a) => a.owner === me), [armies, me]);

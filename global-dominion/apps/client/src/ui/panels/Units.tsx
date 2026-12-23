@@ -9,7 +9,7 @@ import { Btn, Cost, Empty, H, Segmented, Tabs, UnitImg, cx } from '../components
 import { Panel } from '../components/Panel.tsx';
 import { ArmyRow } from './shared.tsx';
 
-const close = () => { const s = useGame.getState(); if (s.selectedArmyIds.length || s.selectedProvinceId) s.clearSelection(); else s.openPanel(null); };
+const close = () => { const s = useGame.getState(); if (s.selectedArmyIds.length || s.selectedProvinceId || s.selectedCityId) s.clearSelection(); else s.openPanel(null); };
 let lastTab: 'armies' | 'catalog' = 'armies';
 export function UnitsPanel() {
   const arg = useGame((s) => s.panelArg), type = arg?.startsWith('type:') ? (arg.slice(5) as UnitTypeId) : null, [tab, setTab] = useState(lastTab), armies = useMyArmies();
@@ -41,7 +41,7 @@ const DOCTRINE: Record<Doctrine, string> = { western: 'Occidentale', european: '
 const km = (v: number, zero = '–') => (v ? `${num(v)} km` : zero);
 function Sheet({ t }: { t: UnitTypeId }) {
   const me = useGame((s) => s.me), mine = unitLevelOf(me, t), u = UNITS[t], [lv, setLv] = useState(Math.max(1, mine)), s = unitStats(t, lv), prev = lv > 1 ? unitStats(t, lv - 1) : null, doc = me?.doctrine ?? 'western';
-  const back = () => { const g = useGame.getState(); g.openPanel(g.selectedArmyIds.length ? 'army' : g.selectedProvinceId ? 'province' : 'units'); };
+  const back = () => { const g = useGame.getState(); g.openPanel(g.selectedArmyIds.length ? 'army' : g.selectedCityId ? 'city' : g.selectedProvinceId ? 'province' : 'units'); };
   const top = Math.max(1, ...u.levels.flatMap((l) => [...Object.values(l.attack), ...Object.values(l.defense)] as number[]));
   const tm = Object.entries(u.terrainMod).filter(([k, v]) => v !== undefined && v !== 1 && k in TERRAIN) as [Terrain, number][];
   const stat = (label: string, v: string, up?: boolean) => <div className="flex min-h-7 items-center justify-between gap-2 border-b border-line/60 py-0.5"><span className="text-dim">{label}</span><span className={cx('num text-[1.02rem]', up && 'text-good')}>{v}</span></div>;

@@ -13,17 +13,19 @@ import { EndScreen } from './menu/EndScreen.tsx';
 import { LoadScreen, MenuRoot } from './menu/Menu.tsx';
 import { ArmyPanel, orderActions } from './panels/Army.tsx';
 import { CitiesPanel } from './panels/Cities.tsx';
+import { CityPanel } from './panels/City.tsx';
 import { DiplomacyPanel } from './panels/Diplomacy.tsx';
 import { MarketPanel } from './panels/Market.tsx';
 import { NationPanel } from './panels/Nation.tsx';
 import { ProvincePanel } from './panels/Province.tsx';
 import { ResearchPanel } from './panels/Research.tsx';
+import { RoutesPanel } from './panels/Routes.tsx';
 import { HelpPanel, SavesPanel, SettingsPanel } from './panels/System.tsx';
 import { UnitsPanel } from './panels/Units.tsx';
 import { CoalitionPanel, EventsPanel, MorePanel, NewsPanel, RankingPanel } from './panels/World.tsx';
 
 const PANELS: Record<PanelId, () => React.ReactNode> = {
-  diplomacy: DiplomacyPanel, market: MarketPanel, cities: CitiesPanel, research: ResearchPanel, more: MorePanel, army: ArmyPanel, units: UnitsPanel, province: ProvincePanel, nation: NationPanel,
+  diplomacy: DiplomacyPanel, market: MarketPanel, cities: CitiesPanel, city: CityPanel, routes: RoutesPanel, research: ResearchPanel, more: MorePanel, army: ArmyPanel, units: UnitsPanel, province: ProvincePanel, nation: NationPanel,
   news: NewsPanel, coalition: CoalitionPanel, saves: SavesPanel, settings: SettingsPanel, events: EventsPanel, ranking: RankingPanel, help: HelpPanel,
 };
 export function GameUI() {
@@ -40,7 +42,7 @@ const MenuToasts = () => <div className="absolute right-3 z-40 w-80 max-w-[calc(
 function Playing() {
   const layout = useLayout(), panel = useGame((s) => s.panel), arg = useGame((s) => s.panelArg), ordering = useGame((s) => s.mapMode !== 'select');
   useShortcuts(); useEventNotifications(); useStepDetection();
-  const P = panel ? PANELS[panel] : null, right = panel === 'province' || panel === 'army', sheet = layout === 'sheet', full = useUi((s) => s.sheetFull);
+  const P = panel ? PANELS[panel] : null, right = panel === 'province' || panel === 'city' || panel === 'army', sheet = layout === 'sheet', full = useUi((s) => s.sheetFull);
   return (
     <div className="absolute inset-0 flex flex-col">
       <TopBar />
@@ -76,7 +78,7 @@ function useShortcuts(): void {
       const s = useGame.getState(), k = e.key.toLowerCase(), armies = s.selectedArmyIds.map((id) => s.armies[id]!).filter((a) => a && a.owner === s.playerNationId), ids = armies.map((a) => a.id), can = orderActions(armies);
       if (k === ' ') { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); togglePause(); }
       else if (k >= '1' && k <= '4' && k.length === 1) setSpeed(([1, 2, 4, 8] as const)[Number(k) - 1]!);
-      else if (k === 'escape') { if (s.mapMode !== 'select') s.setMapMode('select'); else if (s.selectedArmyIds.length || s.selectedProvinceId) s.clearSelection(); else s.openPanel(null); }
+      else if (k === 'escape') { if (s.mapMode !== 'select') s.setMapMode('select'); else if (s.selectedArmyIds.length || s.selectedProvinceId || s.selectedCityId) s.clearSelection(); else s.openPanel(null); }
       else if (k === 'm' && can.move) s.setMapMode(s.mapMode === 'move' ? 'select' : 'move'); else if (k === 'a' && can.move) s.setMapMode(s.mapMode === 'attack' ? 'select' : 'attack');
       else if (k === 'p' && can.patrol) s.setMapMode(s.mapMode === 'patrol' ? 'select' : 'patrol'); else if (k === 's' && can.stop) void s.command({ type: 'stop', armyIds: ids });
       else if (k === 'c') goCapital();

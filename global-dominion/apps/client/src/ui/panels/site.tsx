@@ -57,7 +57,7 @@ export function JobLine({ job, name, more = 0, go }: { job: Job | null | undefin
 }
 /** Elenco degli edifici costruibili in una città (`city`) o nel territorio della provincia. */
 export function Build({ st, p, city, view, go }: { st: ProvinceStatic; p: ProvinceView; city?: CityStatic; view?: CityView; go(): void }) {
-  const me = useGame((s) => s.me), cmd = useGame((s) => s.command), works = city ? view ?? { buildings: {} } : p, c = works.construction, site: BuildSite = city ? { cityId: city.id } : { provinceId: p.id };
+  const me = useGame((s) => s.me), cmd = useGame((s) => s.command), works: Pick<ProvinceView, 'buildings' | 'construction'> = (city ? view : p) ?? {}, c = works.construction, site: BuildSite = city ? { cityId: city.id } : { provinceId: p.id };
   return <>
     <JobLine job={c} name={c ? `${BUILDINGS[c.building].name} ${LEVEL[c.level]}` : ''} go={go} />
     <ul className="-mx-3 divide-y divide-line/70">{siteBuildings(st, city ?? null).map((b: BuildingId) => {

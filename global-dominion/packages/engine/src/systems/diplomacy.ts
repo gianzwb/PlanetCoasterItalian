@@ -6,6 +6,7 @@ import { areAllied, canAfford, coalitionOf, editRelation, getRelation, hasTreaty
 import type { CommandResult } from '../core/types.ts';
 import { militaryStrength } from '../military/index.ts';
 import { evaluateProposal, proposalText, queueReply } from './dialogue.ts';
+import { grain } from './economy.ts';
 import { BLOCS, PAIRS } from './geopolitics.ts';
 import { shockPrice } from './market.ts';
 import { foesOf, bundleText, clamp, invalidateWars, isHuman, memory, nameOf, notify, ownedProvinces, type WarRecord } from './memory.ts';
@@ -63,7 +64,7 @@ const unitsOf = (ctx: Ctx, n: NationId): number => { let k = 0; for (const id in
 function warGoal(ctx: Ctx, n: NationId, foe: NationId, attacker: boolean, hatred: number): number {
   const theirs = ownedProvinces(ctx.state, foe).length, who = ctx.state.nations[n]!.personality;
   if (attacker && who === 'aggressive' && hatred < -60) return theirs;
-  const appetite = (who === 'aggressive' ? 5 : who === 'balanced' ? 3 : 1.5) * clamp(strengthRatio(ctx, n, foe), 0.6, 2), share = who === 'aggressive' ? 0.7 : 0.45;
+  const appetite = (1 / grain(ctx.world)) * (who === 'aggressive' ? 5 : who === 'balanced' ? 3 : 1.5) * clamp(strengthRatio(ctx, n, foe), 0.6, 2), share = who === 'aggressive' ? 0.7 : 0.45;
   return Math.max(1, Math.round(attacker ? Math.min(appetite, theirs * share) : Math.min(appetite / 2, theirs * share)));
 }
 export function openRecord(ctx: Ctx, by: NationId, other: NationId, hatred = 0): WarRecord {

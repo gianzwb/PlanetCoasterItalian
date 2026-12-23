@@ -1,4 +1,4 @@
-import { TECHS, TICKS_PER_DAY, days, type GameEvent, type NationId, type ProvinceId, type ProvinceStatic, type ResourceId, type TradableId } from '@gd/shared';
+import { TECHS, TICKS_PER_DAY, days, type CityStatic, type GameEvent, type NationId, type ProvinceId, type ProvinceStatic, type ResourceId, type TradableId } from '@gd/shared';
 import type { Ctx, EngineSystem } from '../core/context.ts';
 import { buildingLevel, getRelation, hasTreaty } from '../core/helpers.ts';
 import { moraleShift, shiftOpinion } from './diplomacy.ts';
@@ -27,6 +27,13 @@ const lose = (ctx: Ctx, n: NationId, r: ResourceId, q: number): number => { cons
 const mood = (ctx: Ctx, id: ProvinceId, d: number): void => { const p = ctx.state.provinces[id]!; p.morale = clamp(p.morale + d, 0, 100); };
 const daily = (ctx: Ctx, n: NationId, r: ResourceId): number => ctx.state.nations[n]!.income[r];
 
+/** Città della provincia estratta in proporzione agli abitanti: le metropoli fanno più notizia. */
+function town(ctx: Ctx, p: ProvinceStatic, f: (c: CityStatic) => boolean = () => true): CityStatic {
+  const all = ctx.world.citiesOf(p.id).filter(f);
+  let roll = ctx.rng() * all.reduce((a, c) => a + Math.max(1, c.population), 0);
+  return all.find((c) => (roll -= Math.max(1, c.population)) <= 0) ?? all[0]!;
+}
+const hurt = (ctx: Ctx, c: CityStatic, d: number): void => { const x = ctx.state.cities[c.id]!; x.damage = clamp(x.damage + d, 0, 1); };
 /** Ritarda la produzione di tutte le città della provincia. */
 const delay = (ctx: Ctx, p: ProvinceStatic, ticks: number): void => { for (const c of p.cityIds) { const j = ctx.state.cities[c]!.production; if (j) j.endTick += ticks; } };
 export const EVENT_KINDS: EventKind[] = [
@@ -35,6 +42,7 @@ export const EVENT_KINDS: EventKind[] = [
     if (!p) return null;
     const s = ctx.state.provinces[p.id]!;
     s.buildingDamage = Math.min(1, s.buildingDamage + 0.3); mood(ctx, p.id, -10);
+    for (const c of ctx.world.citiesOf(p.id)) hurt(ctx, c, 0.3);
     effect(ctx, { province: p.id, key: 'output', value: -0.3 }, 4);
     return { title: `Terremoto a ${p.cityName}`, body: 'Crolli e strade interrotte: impianti danneggiati del 30% e produzione locale ridotta per quattro giorni.', severity: 'danger', province: p.id, weight: 6 };
   } },
@@ -56,9 +64,10 @@ export const EVENT_KINDS: EventKind[] = [
   { id: 'strike', weight: 7, run(ctx, n) {
     const p = one(ctx, provs(ctx, n, (x) => x.isCity && ctx.state.provinces[x.id]!.morale < 78));
     if (!p) return null;
+    const where = town(ctx, p);
     effect(ctx, { province: p.id, key: 'output', value: -0.6 }, 2);
     const c = ctx.state.provinces[p.id]!; if (c.construction) c.construction.endTick += 360; delay(ctx, p, 360);
-    return { title: `Sciopero generale a ${p.cityName}`, body: 'Fabbriche e porti fermi: produzione −60% per due giorni, cantieri e linee di montaggio in ritardo di mezza giornata.', severity: 'warning', province: p.id, category: 'economy', weight: 4 };
+    return { title: `Sciopero generale a ${where.name}`, body: 'Fabbriche e porti fermi: produzione −60% per due giorni, cantieri e linee di montaggio in ritardo di mezza giornata.', severity: 'warning', province: p.id, category: 'economy', weight: 4 };
   } },
   { id: 'oilDiscovery', weight: 3, run(ctx, n) {
     const p = one(ctx, provs(ctx, n, (x) => x.coastal || x.terrain === 'desert' || x.terrain === 'tundra'));
@@ -99,7 +108,8 @@ export const EVENT_KINDS: EventKind[] = [
     const j = ctx.state.nations[n]!.research[0], p = one(ctx, provs(ctx, n, (x) => buildingLevel(ctx, x.id, 'research_lab') > 0));
     if (!j || !p) return null;
     j.endTick += 360;
-    return { title: `Incendio nel laboratorio di ${p.cityName}`, body: `«${TECHS[j.techId]?.name ?? j.techId}» accumula dodici ore di ritardo.`, severity: 'warning', province: p.id, category: 'science', weight: 3 };
+    const where = town(ctx, p, (c) => !!ctx.state.cities[c.id]!.buildings.research_lab); hurt(ctx, where, 0.1);
+    return { title: `Incendio nel laboratorio di ${where.name}`, body: `«${TECHS[j.techId]?.name ?? j.techId}» accumula dodici ore di ritardo.`, severity: 'warning', province: p.id, category: 'science', weight: 3 };
   } },
   { id: 'sabotage', weight: 6, run(ctx, n) {
     const foes = foesOf(ctx.state, n), rival = foes[0] ?? Object.keys(ctx.state.nations).find((x) => x !== n && ctx.state.nations[x]!.alive && getRelation(ctx.state, n, x).opinion < -40);
@@ -107,7 +117,7 @@ export const EVENT_KINDS: EventKind[] = [
     if (!rival || !p) return null;
     const s = ctx.state.provinces[p.id]!; s.buildingDamage = Math.min(1, s.buildingDamage + 0.2); delay(ctx, p, 240);
     shiftOpinion(ctx, n, rival, -6);
-    return { title: `Sabotaggio a ${p.cityName}`, body: `Esplosioni nella zona industriale. Gli inquirenti seguono la pista che porta ${new Names(ctx).a(rival)}.`, severity: 'danger', province: p.id, weight: 6 };
+    return { title: `Sabotaggio ${p.isCity ? `a ${p.cityName}` : `agli impianti di ${p.name}`}`, body: `Esplosioni negli stabilimenti. Gli inquirenti seguono la pista che porta ${new Names(ctx).a(rival)}.`, severity: 'danger', province: p.id, weight: 6 };
   } },
   { id: 'cyberattack', weight: 4, run(ctx, n) {
     if (ctx.world.nation(n).tier > 3) return null;
@@ -119,7 +129,7 @@ export const EVENT_KINDS: EventKind[] = [
     if (!p) return null;
     const h = buildingLevel(ctx, p.id, 'hospital'), d = h ? 2 : 4;
     effect(ctx, { province: p.id, key: 'output', value: h ? -0.15 : -0.3 }, d); mood(ctx, p.id, h ? -3 : -8);
-    return { title: `Epidemia a ${p.cityName}`, body: h ? 'L’ospedale militare contiene il contagio: danni limitati per due giorni.' : 'Senza strutture adeguate il contagio dilaga: produzione −30% per quattro giorni.', severity: h ? 'info' : 'warning', province: p.id, weight: 5 };
+    return { title: `Epidemia a ${town(ctx, p).name}`, body: h ? 'L’ospedale militare contiene il contagio: danni limitati per due giorni.' : 'Senza strutture adeguate il contagio dilaga: produzione −30% per quattro giorni.', severity: h ? 'info' : 'warning', province: p.id, weight: 5 };
   } },
   { id: 'nationalPride', weight: 5, run(ctx, n) {
     moraleShift(ctx, n, 4);
@@ -144,7 +154,7 @@ export const EVENT_KINDS: EventKind[] = [
     if (!foesOf(ctx.state, n).length || ctx.state.nations[n]!.morale > 70) return null;
     const p = one(ctx, provs(ctx, n, (x) => x.isCity)); if (!p) return null;
     moraleShift(ctx, n, -3); mood(ctx, p.id, -8);
-    return { title: `Cortei contro la guerra a ${p.cityName}`, body: 'La protesta si allarga: morale −3 nel Paese, −8 in più in città.', severity: 'warning', province: p.id, weight: 5 };
+    return { title: `Cortei contro la guerra a ${town(ctx, p).name}`, body: 'La protesta si allarga: morale −3 nel Paese, −8 in più in città.', severity: 'warning', province: p.id, weight: 5 };
   } },
   { id: 'refineryFire', weight: 4, run(ctx, n) {
     const p = one(ctx, provs(ctx, n, (x) => x.resource === 'oil')); if (!p) return null;

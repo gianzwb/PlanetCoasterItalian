@@ -1,13 +1,14 @@
 // Bilanciamento economico: npx tsx packages/engine/test/systems/balance.mts [giorni] [seme] [world.json] [nazione]
 import { existsSync, readFileSync } from 'node:fs';
-import { RESOURCE_IDS, TECHS, TRADABLE_IDS, type Command, type WorldData } from '@gd/shared';
+import { RESOURCE_IDS, TECHS, TRADABLE_IDS, loadWorld, type Command, type WorldData } from '@gd/shared';
 import { GameEngine } from '../../src/index.ts';
 import { SYSTEMS } from '../../src/core/registry.ts';
 import { BASE_PRICE } from '../../src/systems/market.ts';
 import { createBigWorld } from '../military/bigWorld.ts';
 
 const [days = '60', seed = '1', file = 'apps/client/public/world/world.json', who] = process.argv.slice(2);
-const world: WorldData = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : createBigWorld();
+const grid = file.replace(/world[^/]*\.json$/, 'navgrid.json'), json = (f: string) => JSON.parse(readFileSync(f, 'utf8'));
+const world: WorldData = !existsSync(file) ? createBigWorld() : existsSync(grid) ? await loadWorld(async (n) => json(n === 'world.json' ? file : grid)) : json(file);
 const human = who ?? (world.nations.some((n) => n.id === 'ITA') ? 'ITA' : world.nations[0]!.id);
 const cost = new Map<string, number>();
 for (const s of SYSTEMS) for (const k of ['tick', 'hourly', 'daily'] as const) { const f = s[k]; if (f) (s as unknown as Record<string, unknown>)[k] = (ctx: never) => { const t = performance.now(); (f as (c: never) => void).call(s, ctx); cost.set(s.id, (cost.get(s.id) ?? 0) + performance.now() - t); }; }

@@ -17,6 +17,7 @@ import { SCAN_EVERY, detects, remember, spotEnemies } from './vision.ts';
 
 export { militaryCommands, militaryQueries } from './commands.ts';
 export { militaryView } from './vision.ts';
+export { baseCapacity, crowd } from './fuel.ts';
 
 /* ── Riparazione e cura ── */
 const HEAL_FIELD = 0.03, HEAL_HOME = 0.1, HEAL_HOSPITAL = 0.1, HEAL_BASE = 0.05; // quota di salute al giorno

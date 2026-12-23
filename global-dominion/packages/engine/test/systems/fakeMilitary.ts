@@ -36,3 +36,5 @@ export const militarySystems: EngineSystem[] = [{
   },
   onNationDefeated(ctx, n) { for (const id of Object.keys(ctx.state.armies)) if (ctx.state.armies[id]!.owner === n) delete ctx.state.armies[id]; },
 }];
+export const baseCapacity = (): number => 99;
+export const crowd = (): Map<string, number> => new Map();

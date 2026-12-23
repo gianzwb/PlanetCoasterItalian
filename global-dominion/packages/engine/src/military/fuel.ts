@@ -17,6 +17,8 @@ export interface AirX extends AirState {
   /** Ore di volo rimaste sul percorso: l'avanzo del tick d'arrivo passa al tratto successivo, senza soste in aria. */
   eta?: number;
   slack?: number;
+  /** Ritmo di rifornimento della base, aggiornato ogni ora. */
+  rate?: number;
   /** Carenza di petrolio già segnalata in questa sosta. */
   warned?: boolean;
 }
@@ -221,16 +223,16 @@ export const freeSlots = (ctx: Ctx, c: Army, a: Army): number => { let n = carri
 
 /* ── Rifornimento ── */
 /** Tick mancanti al pieno, senza carenze. */
-export const refuelTicks = (ctx: Ctx, a: Army, e = envelope(a), upTo = 1): number => Math.ceil((Math.max(0, upTo - airOf(a).fuel) * e.refuel * TICKS_PER_HOUR) / 60 / groundSpeed(ctx, a) - 1e-6);
+export const refuelTicks = (ctx: Ctx, a: Army, e = envelope(a), upTo = 1): number => Math.ceil((Math.max(0, upTo - airOf(a).fuel) * e.refuel * TICKS_PER_HOUR) / 60 / (airOf(a).rate ?? groundSpeed(ctx, a)) - 1e-6);
 const EMERGENCY = 0.2; // ritmo garantito dalle scorte di emergenza quando manca il petrolio
 /** Un tick di rifornimento, pagato in petrolio dalla nazione. Restituisce false se le scorte non bastano. */
 export function refuelStep(ctx: Ctx, a: Army, e: Envelope): boolean {
-  const x = airOf(a), nat = ctx.state.nations[a.owner]!, step = Math.min(1 - x.fuel, groundSpeed(ctx, a) / Math.max(1, (e.refuel * TICKS_PER_HOUR) / 60)), oil = step * e.tank;
+  const x = airOf(a), nat = ctx.state.nations[a.owner]!, step = Math.min(1 - x.fuel, (x.rate ??= groundSpeed(ctx, a)) / Math.max(1, (e.refuel * TICKS_PER_HOUR) / 60)), oil = step * e.tank;
   if (step <= 0) return true;
   const paid = oil > 0 ? Math.min(1, nat.resources.oil / oil) : 1;
   nat.resources.oil = Math.max(0, nat.resources.oil - oil * paid);
   x.fuel = Math.min(1, x.fuel + step * Math.max(EMERGENCY, paid));
-  if (x.fuel > 1 - 1e-6) x.fuel = 1;
+  if (x.fuel > 1 - 1e-6) { x.fuel = 1; delete x.rate; }
   return paid >= 0.999;
 }
 

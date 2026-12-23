@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { NewGameOptions, WorldData } from '@gd/shared';
-import { WorldIndex } from '@gd/engine';
+import { SCHEMA, WorldIndex } from '@gd/engine';
 import { WebSocketServer } from 'ws';
 import { ID, inflate, pack, saveError, unpack } from './codec.ts';
 import { RateLimiter, isToken, newToken, playerOf } from './security.ts';
@@ -68,7 +68,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
     res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Length', Buffer.byteLength(text));
     res.writeHead(status).end(text);
   };
-  const publicInfo = (s: SessionInfo, player: string) => ({ id: s.id, name: s.name, day: s.day, tick: s.tick, createdAt: s.createdAt, updatedAt: s.updatedAt, owner: s.owner === player, nationId: s.players.find((p) => p.player === player)?.nationId ?? null, players: s.players.length });
+  const publicInfo = (s: SessionInfo, player: string) => ({ id: s.id, name: s.name, day: s.day, tick: s.tick, createdAt: s.createdAt, updatedAt: s.updatedAt, owner: s.owner === player, nationId: s.players.find((p) => p.player === player)?.nationId ?? null, players: s.players.length, compatible: s.schema === SCHEMA });
 
   async function api(req: IncomingMessage, res: ServerResponse, path: string[]): Promise<void> {
     const [area, id, action] = path, method = req.method ?? 'GET';
@@ -95,7 +95,7 @@ export async function startServer(o: ServerOptions): Promise<RunningServer> {
       const v = await json(req, maxBody), err = saveError(v, id);
       if (err) throw new HttpError(422, err);
       const save = v as Parameters<typeof pack>[0], { name, nationId, day, tick, savedAt, auto } = save.meta;
-      if (!(await o.store.writeSave(me, { id, name, nationId, day, tick, savedAt, auto }, await pack(save), maxSaves))) throw new HttpError(409, `Limite di ${maxSaves} salvataggi raggiunto.`);
+      if (!(await o.store.writeSave(me, { schema: save.schema, id, name, nationId, day, tick, savedAt, auto }, await pack(save), maxSaves))) throw new HttpError(409, `Limite di ${maxSaves} salvataggi raggiunto.`);
       return reply(res, 204);
     }
     if (area === 'sessions') {

@@ -26,6 +26,27 @@ def write(name, obj):
 def fc(feats): return {'type': 'FeatureCollection', 'features': feats}
 
 
+def compact(name, feats, q=1000):
+    """GeoJSON compatto (unpack in geometry.ts): {q, k: [chiavi], f: [[tipo, id|0, [valori], coordinate]]}, coordinate intere a delta. Pesa meno della metà."""
+    keys = sorted({k for f in feats for k in f['properties']}); T = ['Point', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon']
+    def flat(l, ring):
+        c = np.round(np.asarray(l, float)[:, :2] * q).astype(int)
+        if ring: c = c[:-1]
+        c = c[np.r_[True, np.any(np.diff(c, axis=0) != 0, axis=1)]] if len(c) > 1 else c
+        return [*c[0].tolist(), *np.diff(c, axis=0).ravel().tolist()] if len(c) >= (3 if ring else 2) else None
+    ok = lambda l: [x for x in l if x]
+    out = []
+    for f in feats:
+        g = f['geometry']; t = T.index(g['type']); c = g['coordinates']
+        if not c: continue
+        c = [round(v * q) for v in c[:2]] if t == 0 else flat(c, False) if t == 1 else ok([flat(l, False) for l in c]) if t == 2 else ok([flat(l, True) for l in c]) if t == 3 else ok([ok([flat(l, True) for l in p]) for p in c])
+        if not c: continue
+        v = [f['properties'].get(k) for k in keys]
+        while v and v[-1] is None: v.pop()
+        out.append([t, f['id'] + 1 if 'id' in f else 0, v, c])
+    write(name + '.json', {'q': q, 'k': keys, 'f': out}); (GEO / f'{name}.geojson').unlink(missing_ok=True)
+
+
 def rc(c, n=3):
     if not len(c): return []
     if isinstance(c[0], (int, float)): return [round(c[0], n), round(c[1], n)]
@@ -179,13 +200,13 @@ def build():
     print('topologia; terre senza provincia', len(free)); topology('topology.json', G, .022, 500, free); topology('topology-hi.json', G, .0035, 2000, free)
 
     # ── laghi e fiumi ──
-    write('lakes.geojson', fc([feat(g.simplify(.004), r=int(p['scalerank'] or 0)) for g, p in lakes if g.area > 2e-3]))
+    compact('lakes', ([feat(g.simplify(.004), r=int(p['scalerank'] or 0)) for g, p in lakes if g.area > 2e-3]))
     riv = [(shape(f['geometry']), f['properties']) for f in load_ne('ne_10m_rivers_lake_centerlines') if f['geometry']]
     lo, hi = [], []
     for g, p in [(g, p) for g, p in riv if not g.is_empty]:
         r = river_rank(p); nm = RIVER_IT.get(p.get('name_en')) or RIVER_IT.get(p.get('name')) or sent(p.get('name') or ''); nm = '' if '?' in nm else ' '.join(nm.split())
         (lo if r <= RIVER_BARRIER else hi).append(feat(g.simplify(.004 if r <= RIVER_BARRIER else .006), r=r, name=nm))
-    write('rivers.geojson', fc(lo)); write('rivers-hi.geojson', fc(hi))
+    compact('rivers', (lo)); compact('rivers-hi', (hi))
 
     # ── copertura del suolo per le trame ravvicinate ──
     import rasterio.features
@@ -222,12 +243,12 @@ def build():
         m = linemerge(l)
         for q in getattr(m, 'geoms', [m]):
             if q.length > .16: rd.append(feat(q.simplify(.008), c=c))
-    write('roads.geojson', fc(rd))
+    compact('roads', (rd))
     rl = defaultdict(list)
     for f in load_ne('ne_10m_railroads'):
         if f['geometry'] and (f['properties']['scalerank'] or 9) <= 6:
             for q in getattr(shape(f['geometry']), 'geoms', [shape(f['geometry'])]): rl[int(q.centroid.x // 12), int(q.centroid.y // 12)].append(q)
-    write('rails.geojson', fc([feat(q.simplify(.012)) for l in rl.values() for q in getattr(linemerge(l), 'geoms', [linemerge(l)]) if q.length > .35]))
+    compact('rails', ([feat(q.simplify(.012)) for l in rl.values() for q in getattr(linemerge(l), 'geoms', [linemerge(l)]) if q.length > .35]))
 
     # ── aree urbane ──
     # l'area della città (id = indice in world.cities) porta c = livello; un agglomerato con più città appartiene alla maggiore
@@ -240,7 +261,7 @@ def build():
         if not f['geometry'] or not c and f['properties']['area_sqkm'] <= 9: continue
         q = feat(shape(f['geometry']).simplify(.004), a=round(f['properties']['area_sqkm'])); uf.append(q)
         if c: q['id'] = c['index']; q['properties']['c'] = c['tier']
-    print('  città con area urbana', len(of)); write('urban.geojson', fc(uf))
+    print('  città con area urbana', len(of)); compact('urban', (uf))
 
     # ── città minori, aeroporti, porti ──
     feats = []
@@ -257,7 +278,7 @@ def build():
         feats.append({'type': 'Feature', 'properties': {'k': 'port', 'r': f['properties']['scalerank']}, 'geometry': {'type': 'Point', 'coordinates': rnd(f['geometry']['coordinates'])}})
     for x, y, road, a in json.loads((WORK / 'crossings.json').read_text()):  # varchi della griglia di navigazione sui fiumi
         feats.append({'type': 'Feature', 'properties': {'k': 'cross', 'r': road, 'a': a}, 'geometry': {'type': 'Point', 'coordinates': [x, y]}})
-    write('places.geojson', fc(feats))
+    compact('places', (feats))
 
     # ── etichette ──
     lab = []

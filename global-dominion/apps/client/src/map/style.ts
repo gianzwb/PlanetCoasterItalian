@@ -4,7 +4,7 @@ import type { ExpressionSpecification, FilterSpecification, LayerSpecification, 
 /** Radice dei dati statici, relativa alla pagina: funziona sotto qualunque sottocartella. */
 export const WORLD_BASE = new URL('world/', document.baseURI).href;
 /** Alcuni hosting rifiutano i .geojson: la build impacchettata li rinomina in .json. */
-export const GEO_EXT = import.meta.env.VITE_PACKED ? 'json' : 'geojson';
+const GEO_EXT = import.meta.env.VITE_PACKED ? 'json' : 'geojson';
 export const TILE_PROTOCOL = 'gdtile';
 export const CLOSE_PROTOCOL = 'gdclose';
 export const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -61,20 +61,20 @@ export function buildStyle(tileSize: number): StyleSpecification {
     // ── acque interne ──
     { id: 'lakes', type: 'fill', source: 'lakes', minzoom: 3, filter: ['<=', ['get', 'r'], ['step', ['zoom'], 2, 5, 5, 6, 9]] as unknown as FilterSpecification, paint: { 'fill-color': '#2f6174', 'fill-opacity': z(3, .55, 6, .9) } },
     { id: 'lakes-line', type: 'line', source: 'lakes', minzoom: 5, filter: ['<=', ['get', 'r'], ['step', ['zoom'], 5, 6, 9]] as unknown as FilterSpecification, paint: { 'line-color': '#86b2b6', 'line-width': .7, 'line-opacity': .5 } },
-    // i fiumi maggiori fermano le truppe (barriere della griglia di navigazione): letto scuro e acqua chiara, leggibili sotto le strade
-    { id: 'rivers-case', type: 'line', source: 'rivers', minzoom: 4, layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#12303d', 'line-opacity': z(4, 0, 4.8, .6, 8, .7), 'line-width': zx(4, ['-', 1.9, ['*', .16, ['get', 'r']]] as unknown as E, 6, ['-', 4.4, ['*', .3, ['get', 'r']]] as unknown as E, 10, ['-', 16, ['*', 1.2, ['get', 'r']]] as unknown as E) } },
-    ...(['rivers-hi', 'rivers'] as const).map((s): LayerSpecification => ({
-      id: s, type: 'line', source: s, minzoom: s === 'rivers' ? 3.4 : 5.8, layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': s === 'rivers' ? '#6db3cc' : '#3f7588', 'line-opacity': s === 'rivers' ? z(3.4, 0, 4.4, .8, 6, .95) : z(5.8, 0, 6.6, .75),
-        'line-width': s === 'rivers' ? zx(3.4, .5, 5, ['-', 1.7, ['*', .13, ['get', 'r']]] as unknown as E, 6, ['-', 2.7, ['*', .2, ['get', 'r']]] as unknown as E, 10, ['-', 12, ['*', 1, ['get', 'r']]] as unknown as E)
-          : zx(5.8, ['max', .6, ['-', 2.6, ['*', .24, ['get', 'r']]]] as unknown as E, 10, ['max', 2, ['-', 11, ['*', 1, ['get', 'r']]]] as unknown as E) },
-    })),
-
     // ── abitato ──
     { id: 'urban', type: 'fill', source: 'urban', minzoom: 5.6, filter: ['>=', ['get', 'a'], ['step', ['zoom'], 120, 6.6, 40, 7.4, 0]] as unknown as FilterSpecification, paint: { 'fill-color': '#a39a83', 'fill-opacity': z(5.6, 0, 6.6, .16, 7.6, .26, 9, .6) } },
     { id: 'urban-blocks', type: 'fill', source: 'urban', minzoom: 7.2, paint: { 'fill-pattern': 'p-urban', 'fill-opacity': z(7.2, 0, 8, .3, 9.2, .8) } },
     { id: 'urban-edge', type: 'line', source: 'urban', minzoom: 7, layout: { 'line-join': 'round' }, paint: { 'line-color': '#7e8250', 'line-width': z(7, 2, 8, 5, 10, 16), 'line-blur': z(7, 1.5, 8, 4, 10, 13), 'line-opacity': z(7.4, 0, 9, .7) } },
+
+    // i fiumi maggiori fermano le truppe (barriere della griglia di navigazione): letto scuro e acqua chiara, leggibili sotto le strade
+    { id: 'rivers-case', type: 'line', source: 'rivers', minzoom: 4, layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#12303d', 'line-opacity': z(4, 0, 4.8, .6, 8, .7), 'line-width': zx(4, ['-', 2.4, ['*', .18, ['get', 'r']]] as unknown as E, 6, ['-', 5.2, ['*', .34, ['get', 'r']]] as unknown as E, 10, ['-', 16, ['*', 1.2, ['get', 'r']]] as unknown as E) } },
+    ...(['rivers-hi', 'rivers'] as const).map((s): LayerSpecification => ({
+      id: s, type: 'line', source: s, minzoom: s === 'rivers' ? 3.4 : 5.8, layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': s === 'rivers' ? '#6db3cc' : '#3f7588', 'line-opacity': s === 'rivers' ? z(3.4, 0, 4.4, .8, 6, .95) : z(5.8, 0, 6.6, .75),
+        'line-width': s === 'rivers' ? zx(3.4, .5, 5, ['-', 2.4, ['*', .18, ['get', 'r']]] as unknown as E, 6, ['-', 3.3, ['*', .24, ['get', 'r']]] as unknown as E, 10, ['-', 12, ['*', 1, ['get', 'r']]] as unknown as E)
+          : zx(5.8, ['max', .6, ['-', 2.6, ['*', .24, ['get', 'r']]]] as unknown as E, 10, ['max', 2, ['-', 11, ['*', 1, ['get', 'r']]]] as unknown as E) },
+    })),
 
     // ── area urbana delle città-entità: contorno netto, distinto dai confini di provincia ──
     { id: 'urban-line', type: 'line', source: 'urban', minzoom: 5.4, filter: ['has', 'c'], layout: { 'line-join': 'round' }, paint: {
@@ -99,9 +99,9 @@ export function buildStyle(tileSize: number): StyleSpecification {
     { id: 'coast-light', type: 'line', source: 'borders', minzoom: 5.4, filter: ['==', ['get', 'c'], 1], layout: { 'line-join': 'round' }, paint: { 'line-color': '#a8d0cd', 'line-width': z(5.4, 1, 8, 3.2, 10, 6), 'line-offset': z(5.4, 1, 8, 2.8, 10, 4.6), 'line-blur': z(5.4, .8, 10, 5), 'line-opacity': z(5.4, 0, 6.6, .38) } },
     // dove il confine corre su un fiume maggiore, da vicino è il fiume a segnarlo
     { id: 'pborder-case', type: 'line', source: 'borders', minzoom: 3.4, filter: ['==', ['get', 'c'], 0], layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': '#f6edd6', 'line-width': z(3.6, 1.2, 5, 2.8, 6, 4, 9, 6), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.6, 0, 4.6, dry(.26), 6, dry(.44), 9, dry(.5)] as unknown as E } },
+      paint: { 'line-color': '#f6edd6', 'line-width': z(3.6, 1.2, 5, 2.8, 6, 4, 9, 6), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.6, 0, 4.6, dry(.26), 6, dry(.44), 7.6, dry(.47), 8.6, inner(.5)] as unknown as E } },
     { id: 'pborder', type: 'line', source: 'borders', minzoom: 3.2, filter: ['==', ['get', 'c'], 0], layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': '#12140f', 'line-width': z(3.2, .45, 4.5, 1, 6, 1.8, 9, 2.8), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.2, 0, 4, inner(.7), 6, dry(.9)] as unknown as E } },
+      paint: { 'line-color': '#12140f', 'line-width': z(3.2, .45, 4.5, 1, 6, 1.8, 9, 2.8), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.2, 0, 4, inner(.7), 6, dry(.9), 7.6, dry(.9), 8.6, inner(.9)] as unknown as E } },
     ...([['l', -1], ['r', 1]] as const).map(([side, sg]): LayerSpecification => ({
       id: `glow-${side}`, type: 'line', source: 'glow', layout: { 'line-join': 'round' },
       paint: { 'line-color': ['to-color', fs(side, '#000000')] as unknown as E,
@@ -110,7 +110,10 @@ export function buildStyle(tileSize: number): StyleSpecification {
         'line-opacity': ['interpolate', ['linear'], ['zoom'], 1.5, ['*', ['case', ['==', ['get', 'c'], 1], .1, .6], fs('g' + side, 0)], 4.6, ['*', ['case', ['==', ['get', 'c'], 1], .3, .85], fs('g' + side, 0)], 6, ['*', .85, fs('g' + side, 0)]] as unknown as E },
     })),
     { id: 'nborder', type: 'line', source: 'borders', filter: ['==', ['get', 'c'], 0], layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': '#0e1215', 'line-width': z(1.5, .6, 4, 1.3, 6, 2, 9, 3), 'line-opacity': ['*', .92, fs('k', 0)] as unknown as E } },
+      paint: { 'line-color': '#0e1215', 'line-width': z(1.5, .6, 4, 1.3, 6, ['case', ['==', ['get', 'w'], 1], 3, 2] as unknown as number, 9, ['case', ['==', ['get', 'w'], 1], 5.4, 3] as unknown as number), 'line-opacity': ['*', .92, fs('k', 0)] as unknown as E } },
+    // fiume maggiore sul confine nazionale: anima d'acqua dentro la linea scura
+    { id: 'nborder-river', type: 'line', source: 'borders', minzoom: 4.4, filter: ['==', ['get', 'w'], 1], layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': '#6db3cc', 'line-width': z(4.4, .6, 6, 1.4, 9, 3), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 4.4, 0, 5, fs('k', 0)] as unknown as E } },
     { id: 'front-glow', type: 'line', source: 'borders', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ff3b26', 'line-width': z(2, 3, 5, 8, 8, 14), 'line-blur': z(2, 2, 5, 6, 8, 10), 'line-opacity': ['*', .55, fs('w', 0)] as unknown as E } },
     { id: 'front', type: 'line', source: 'borders', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ff5a43', 'line-width': z(2, .9, 5, 1.8, 8, 2.8), 'line-opacity': ['*', .95, fs('w', 0)] as unknown as E } },
 
@@ -137,8 +140,8 @@ export function buildStyle(tileSize: number): StyleSpecification {
       layout: { 'icon-image': 'town', 'icon-size': z(6, .8, 9, 1.3), 'text-field': ['get', 'name'], 'text-font': ['gd-medium'], 'text-size': z(6.2, 10.5, 9, 14), 'text-anchor': 'left', 'text-offset': [.55, 0], 'text-optional': true, 'symbol-sort-key': ['-', 0, ['get', 'pop']] as unknown as E },
       paint: { 'text-color': '#f6f0e0', 'text-halo-color': HALO, 'text-halo-width': 1.5, 'text-halo-blur': .3, 'text-opacity': z(6.2, 0, 6.8, 1), 'icon-opacity': z(6.2, 0, 6.8, 1) } },
     { id: 'prov-name', type: 'symbol', source: 'provlab', minzoom: 5, filter: ['>=', ['*', ['get', 'a'], ['^', 2, ['zoom']]], 11000] as unknown as FilterSpecification,
-      layout: { 'text-field': ['get', 'name'], 'text-font': ['gd-italic'], 'text-size': z(5, 9.5, 7, 13, 9, 17), 'text-letter-spacing': .2, 'text-max-width': 8, 'text-padding': 6 },
-      paint: { 'text-color': '#e8dcbd', 'text-halo-color': 'rgba(13,18,22,.75)', 'text-halo-width': 1.1, 'text-halo-blur': .5, 'text-opacity': z(5, 0, 5.6, .72, 7, .85) } },
+      layout: { 'text-field': ['get', 'name'], 'text-font': ['gd-italic'], 'text-size': z(5, 10.5, 7, 13.5, 9, 17), 'text-letter-spacing': .16, 'text-max-width': 8, 'text-padding': 6 },
+      paint: { 'text-color': '#e8dcbd', 'text-halo-color': 'rgba(13,18,22,.9)', 'text-halo-width': 1.3, 'text-halo-blur': .3, 'text-opacity': z(5, 0, 5.6, .8, 7, .9) } },
     // alone della città sotto il puntatore e anello di quella scelta
     { id: 'city-ring', type: 'circle', source: 'cities', filter: ['>=', ['zoom'], ['get', 'z']] as unknown as FilterSpecification, paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 2.5, ['+', 4.5, ['*', .62, ['get', 'r']]], 7, ['+', 6, ['*', 1.15, ['get', 'r']]], 10, ['+', 7, ['*', 1.5, ['get', 'r']]]] as unknown as E,

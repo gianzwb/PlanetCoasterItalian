@@ -155,3 +155,5 @@ La simulazione lunga usa `world.json` se presente, altrimenti un pianeta sinteti
 - Le ricerche su griglia si fermano a 450 km: oltre, il tracciato segue la rete stradale del grafo.
 - A sud di 57° S la griglia non esiste e i punti in mare non sono raggiungibili. Il Caspio non è collegato agli altri mari.
 - Le isole più piccole di una cella (circa 4,6 km all'equatore) non esistono per il movimento.
+- Dove i dati non hanno ponti vicini il giro può essere lunghissimo: nel Canada settentrionale una meta a circa 90 km richiede 1.467 km.
+- Gli ordini oltre 1.500 km costano in media più degli altri: mediana 7,5 ms, massimo misurato 41 ms.

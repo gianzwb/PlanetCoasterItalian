@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { RESOURCE_IDS, tickToDay, type NationId, type Proposal, type ResourceBundle, type ResourceId, type TreatyType } from '@gd/shared';
 import { useShallow } from 'zustand/react/shallow';
 import { useGame } from '../../game/store.ts';
-import { mapApi } from '../../map/mapApi.ts';
+import { focusBox } from '../lib/camera.ts';
 import { CONTINENT, RESOURCE, TIER, TREATY, compact, duration, gdp, num, pct, signed, stamp } from '../lib/format.ts';
 import { relationWith, useAttitude, useLive } from '../lib/hooks.ts';
 import { ask } from '../lib/ui.ts';
@@ -20,7 +20,7 @@ function Own({ id }: { id: NationId }) {
   const n = useGame((s) => s.nationById[id]), me = useGame((s) => s.me), pub = useGame((s) => s.nations[id]), wars = useGame(useShallow((s) => Object.entries(s.relations).filter(([k, r]) => r.war && k.split('|').includes(id)).map(([k]) => k.split('|').find((x) => x !== id)!)));
   if (!n || !me) return null;
   return (
-    <Panel label="Nazione" title={n.name} accent={n.color} lead={<Flag iso2={n.iso2} w={36} />} sub={`${TIER[n.tier].name} · ${CONTINENT[n.continent]}`} width={420} onClose={close} actions={<IconBtn icon="target" label="Inquadra la nazione" onClick={() => mapApi.fitBounds(n.bbox)} />}>
+    <Panel label="Nazione" title={n.name} accent={n.color} lead={<Flag iso2={n.iso2} w={36} />} sub={`${TIER[n.tier].name} · ${CONTINENT[n.continent]}`} width={420} onClose={close} actions={<IconBtn icon="target" label="Inquadra la nazione" onClick={() => focusBox(n.bbox)} />}>
       <Row label="Punti vittoria">{num(me.victoryPoints)}</Row><Row label="Province controllate">{num(pub?.provinceCount ?? 0)}</Row><Row label="Forza militare">{pub?.militaryRank ? `${pub.militaryRank}° al mondo` : 'Non valutata'}</Row>
       <Row label="Morale medio"><span className="flex items-center gap-2"><Bar value={me.morale / 100} tone="auto" className="w-24" />{pct(me.morale)}</span></Row>
       {wars.length > 0 && <Row label="In guerra con"><span className="flex flex-wrap justify-end gap-x-3 font-sans font-medium">{wars.map((w) => <NationTag key={w} id={w} />)}</span></Row>}
@@ -43,7 +43,7 @@ function Foreign({ id }: { id: NationId }) {
   if (!n || !me) return null;
   return (
     <Panel label="Diplomazia" title={n.name} accent={att === 'war' ? 'var(--color-hostile)' : n.color} lead={<Flag iso2={n.iso2} w={36} />} width={420} sheet="full" onClose={close} onBack={() => useGame.getState().openPanel('diplomacy')} bodyClass={tab === 'chat' ? 'flex flex-col' : 'px-3 pb-4'}
-      sub={<><AttitudeTag a={att} /> · {TIER[n.tier].name}</>} actions={<IconBtn icon="target" label="Inquadra la nazione" onClick={() => mapApi.fitBounds(n.bbox)} />} tabs={<Tabs<Tab> value={tab} onChange={setTab} tabs={[{ id: 'rel', label: 'Relazioni' }, { id: 'trade', label: 'Scambi' }, { id: 'chat', label: 'Messaggi', badge: unread }]} />}>
+      sub={<><AttitudeTag a={att} /> · {TIER[n.tier].name}</>} actions={<IconBtn icon="target" label="Inquadra la nazione" onClick={() => focusBox(n.bbox)} />} tabs={<Tabs<Tab> value={tab} onChange={setTab} tabs={[{ id: 'rel', label: 'Relazioni' }, { id: 'trade', label: 'Scambi' }, { id: 'chat', label: 'Messaggi', badge: unread }]} />}>
       {pub && !pub.alive && <p className="mt-2 border-l-2 border-line2 px-2 text-dim">Questa nazione è stata sconfitta.</p>}
       {tab === 'rel' && <>
         <Row label="Opinione su di te"><Opinion v={rel.opinion} /></Row>{rel.war && <Row label="In guerra dal">{stamp(start, rel.sinceTick)}</Row>}

@@ -4,8 +4,11 @@ import { useShallow } from 'zustand/react/shallow';
 import { onGameEvents, useGame, type Toast } from '../../game/store.ts';
 import { confirmPendingOrder } from '../../game/interaction.ts';
 import { mapApi } from '../../map/mapApi.ts';
+import { focusOn } from '../lib/camera.ts';
 import { clock, duration, num, stamp } from '../lib/format.ts';
 import { useLayout } from '../lib/hooks.ts';
+import { visible } from '../lib/notes.ts';
+import { notify } from '../lib/notify.ts';
 import { useUi } from '../lib/ui.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 import { Btn, Flag, cx } from '../components/kit.tsx';
@@ -35,7 +38,7 @@ export function WarConfirm() {
     <div className="a-fade pointer-events-auto absolute inset-0 z-50 grid place-items-center bg-black/55 p-4">
       <div role="alertdialog" aria-modal="true" aria-labelledby="war-t" className="plate a-up w-full max-w-sm border-t-2 border-t-hostile">
         <div className="flex gap-3 p-4"><Flag iso2={foe.iso2} w={52} className="mt-0.5" /><div><h2 id="war-t" className="text-xl leading-tight">Dichiarare guerra? {foe.name}</h2><p className="mt-1.5 text-dim">{attack ? 'Questo attacco' : 'Questo percorso'} richiede di entrare in guerra. Gli accordi in vigore decadono e la tua reputazione cala.</p>{allies && <p className="mt-1.5 text-hostile2">Entreranno in guerra anche: {allies}.</p>}</div></div>
-        <div className="flex gap-2 border-t border-line p-3"><Btn className="flex-1" onClick={() => void confirmPendingOrder(false)}>Annulla ordine</Btn><Btn variant="danger" className="flex-1" onClick={() => void confirmPendingOrder(true)}>Dichiara guerra</Btn></div>
+        <div className="flex gap-2 border-t border-line p-3"><Btn data-testid="war-cancel" className="flex-1" onClick={() => void confirmPendingOrder(false)}>Annulla ordine</Btn><Btn data-testid="war-confirm" variant="danger" className="flex-1" onClick={() => void confirmPendingOrder(true)}>Dichiara guerra</Btn></div>
       </div>
     </div>
   );
@@ -55,17 +58,16 @@ function shouldToast(e: GameEvent, me: string): boolean {
 export function useEventNotifications(): void {
   useEffect(() => onGameEvents((events) => {
     const s = useGame.getState(), me = s.playerNationId ?? '', p = useUi.getState().prefs;
-    const list = events.filter((e) => shouldToast(e, me));
-    for (const e of list.slice(-3)) s.toast({ severity: e.severity, title: e.title, body: e.body, pos: e.pos });
+    notify(events.filter((e) => shouldToast(e, me)));
     if (p.pauseOnDanger && s.speed > 1 && events.some((e) => (e.type === 'warDeclared' && e.data?.target === me) || (e.type === 'provinceLost' && e.audience.includes(me)))) s.setSpeed(0);
   }), []);
 }
 function ToastItem({ t, compact }: { t: Toast; compact: boolean }) {
   const dismiss = useGame((s) => s.dismissToast), [hold, setHold] = useState(false);
   useEffect(() => { if (hold) return; const i = setTimeout(() => dismiss(t.id), t.severity === 'danger' ? 9000 : 5000); return () => clearTimeout(i); }, [t.id, t.severity, hold, dismiss]);
-  const go = () => { if (t.pos) { mapApi.flyTo(t.pos, 5.5); } dismiss(t.id); };
+  const go = () => { if (t.pos) { focusOn(t.pos, 5.5); } dismiss(t.id); };
   return (
-    <div className={cx('plate a-right pointer-events-auto flex w-full items-start border-l-[3px]', TONE[t.severity])} onPointerEnter={() => setHold(true)} onPointerLeave={() => setHold(false)}>
+    <div data-testid="toast" className={cx('plate a-right pointer-events-auto flex w-full items-start border-l-[3px]', TONE[t.severity])} onPointerEnter={() => setHold(true)} onPointerLeave={() => setHold(false)}>
       <button type="button" onClick={go} className="flex min-w-0 flex-1 items-start gap-2 px-2.5 py-2 text-left" title={t.pos ? 'Mostra sulla mappa' : undefined}>
         <Icon name={ICON[t.severity]} size={17} className={cx('mt-px', INK[t.severity])} />
         <span className="min-w-0"><span className={cx('block font-medium leading-snug', compact && 'line-clamp-2')}>{t.title}</span>{t.body && !compact && <span className="mt-0.5 line-clamp-2 block leading-snug text-dim">{t.body}</span>}</span>
@@ -75,10 +77,10 @@ function ToastItem({ t, compact }: { t: Toast; compact: boolean }) {
   );
 }
 export function Toasts() {
-  const toasts = useGame((s) => s.toasts), layout = useLayout(), sheet = layout === 'sheet';
-  return <div aria-live="polite" className={cx('pointer-events-none flex flex-col gap-1.5', sheet ? 'w-full' : 'w-80')}>{toasts.slice(sheet ? -2 : -4).map((t) => <ToastItem key={t.id} t={t} compact={sheet} />)}</div>;
+  const toasts = useGame((s) => s.toasts), layout = useLayout(), sheet = layout === 'sheet', full = useUi((s) => s.sheetFull);
+  return <div aria-live="polite" className={cx('pointer-events-none flex flex-col gap-1.5', sheet ? 'w-full' : 'w-80')}>{visible(toasts, sheet && full ? 1 : layout === 'desktop' ? 3 : 2).map((t) => <ToastItem key={t.id} t={t} compact={sheet} />)}</div>;
 }
-export function goCapital(): void { const s = useGame.getState(), c = s.me && s.provinceById[s.me.capitalProvinceId]; if (c) { mapApi.flyTo(c.center, 5.5); s.selectProvince(c.id); } }
+export function goCapital(): void { const s = useGame.getState(), c = s.me && s.provinceById[s.me.capitalProvinceId]; if (c) { focusOn(c.center, 5.5); s.selectProvince(c.id); } }
 /** Zoom e ritorno alla capitale. */
 export function MapControls() {
   const cap = useGame((s) => !!s.me);

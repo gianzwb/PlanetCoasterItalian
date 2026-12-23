@@ -57,16 +57,16 @@ function Victory({ small }: { small?: boolean }) {
 }
 function Speed({ small }: { small?: boolean }) {
   const speed = useGame((s) => s.speed), [open, setOpen] = useState(false), shown = speed || lastSpeed;
-  const pause = <button type="button" aria-label={speed ? 'Pausa' : 'Riprendi'} title={speed ? 'Pausa (spazio)' : 'Riprendi (spazio)'} onClick={togglePause} className={cx('grid h-full flex-none place-items-center', small ? 'w-11' : 'w-10', speed ? 'text-dim hover:text-text' : 'bg-amber text-[#1b1303]')}><Icon name={speed ? 'pause' : 'play'} size={18} /></button>;
+  const pause = <button type="button" data-testid="speed-0" aria-label={speed ? 'Pausa' : 'Riprendi'} title={speed ? 'Pausa (spazio)' : 'Riprendi (spazio)'} onClick={togglePause} className={cx('grid h-full flex-none place-items-center', small ? 'w-11' : 'w-10', speed ? 'text-dim hover:text-text' : 'bg-amber text-[#1b1303]')}><Icon name={speed ? 'pause' : 'play'} size={18} /></button>;
   if (!small) return (
     <div className="flex h-full flex-none border-l border-line/70" role="group" aria-label="Velocità del tempo">{pause}
-      {SPEEDS.filter((x) => x > 0).map((x) => <button key={x} type="button" aria-pressed={speed === x} aria-label={`Velocità ${x}x`} onClick={() => setSpeed(x)} className={cx('num h-full w-9 border-l border-line/50 text-[1.05rem]', speed === x ? 'bg-raise2 text-amber2 shadow-[inset_0_-2px_0_var(--color-amber)]' : 'text-dim hover:text-text')}>{x}x</button>)}
+      {SPEEDS.filter((x) => x > 0).map((x) => <button key={x} type="button" data-testid={`speed-${x}`} aria-pressed={speed === x} aria-label={`Velocità ${x}x`} onClick={() => setSpeed(x)} className={cx('num h-full w-9 border-l border-line/50 text-[1.05rem]', speed === x ? 'bg-raise2 text-amber2 shadow-[inset_0_-2px_0_var(--color-amber)]' : 'text-dim hover:text-text')}>{x}x</button>)}
     </div>
   );
   return (
     <div className="relative flex h-full flex-none border-l border-line/70">{pause}
-      <button type="button" aria-expanded={open} aria-label={`Velocità ${shown}x, cambia`} onClick={() => { setOpen(!open); }} className={cx('num w-11 border-l border-line/50 text-[1.1rem]', speed ? 'text-amber2' : 'text-dim')}>{shown}x</button>
-      {open && <div className="plate a-fade absolute right-0 top-full z-30 flex" role="group" aria-label="Velocità del tempo">{SPEEDS.filter((x) => x > 0).map((x) => <button key={x} type="button" aria-pressed={speed === x} onClick={() => { setSpeed(x); setOpen(false); }} className={cx('num size-12 border-l border-line/60 text-[1.15rem] first:border-0', speed === x ? 'bg-raise2 text-amber2' : 'text-text')}>{x}x</button>)}</div>}
+      <button type="button" data-testid="speed-menu" aria-expanded={open} aria-label={`Velocità ${shown}x, cambia`} onClick={() => { setOpen(!open); }} className={cx('num w-11 border-l border-line/50 text-[1.1rem]', speed ? 'text-amber2' : 'text-dim')}>{shown}x</button>
+      {open && <div className="plate a-fade absolute right-0 top-full z-30 flex" role="group" aria-label="Velocità del tempo">{SPEEDS.filter((x) => x > 0).map((x) => <button key={x} type="button" data-testid={`speed-${x}`} aria-pressed={speed === x} onClick={() => { setSpeed(x); setOpen(false); }} className={cx('num size-12 border-l border-line/60 text-[1.15rem] first:border-0', speed === x ? 'bg-raise2 text-amber2' : 'text-text')}>{x}x</button>)}</div>}
     </div>
   );
 }
@@ -79,10 +79,10 @@ export function TopBar() {
   );
   const resources = (inline: boolean) => <div className="noscroll flex h-full min-w-0 flex-1" role="group" aria-label="Risorse">{RESOURCE_IDS.map((r) => <Resource key={r} r={r} open={res === r} onOpen={setRes} inline={inline} />)}</div>;
   return (
-    <div className="pointer-events-none relative z-20 flex-none" style={{ paddingLeft: 'var(--sal)', paddingRight: 'var(--sar)', paddingTop: 'var(--sat)' }}>
+    <div data-cover="top" className="pointer-events-none relative z-20 flex-none" style={{ paddingLeft: 'var(--sal)', paddingRight: 'var(--sar)', paddingTop: 'var(--sat)' }}>
       <div className="bar absolute inset-0 border-b border-line shadow-[0_1px_0_rgb(0_0_0/0.6),0_6px_18px_rgb(0_0_0/0.35)]" aria-hidden />
       {layout === 'desktop' ? (
-        <div className="pointer-events-auto relative flex h-13 items-stretch">{flag(34, roomy)}{resources(false)}<div className="flex items-center"><Clock /></div><Victory /><Speed /></div>
+        <div className="pointer-events-auto relative flex h-13 items-stretch">{flag(34, roomy)}{resources(false)}<div className="flex items-center"><Clock /></div><Victory small={!roomy} /><Speed small={!roomy} /></div>
       ) : layout === 'side' ? (
         <div className="pointer-events-auto relative flex h-11 items-stretch">{flag(28, false)}{resources(true)}<div className="flex items-center border-l border-line/70 px-2.5"><Clock compact /></div><Victory small /><Speed small /></div>
       ) : (

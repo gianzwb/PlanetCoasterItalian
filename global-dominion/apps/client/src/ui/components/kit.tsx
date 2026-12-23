@@ -1,3 +1,4 @@
+import { flagUrl } from '../../app/packed.ts';
 import { memo, useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { RESOURCE_IDS, type NationId, type ResourceBundle, type ResourceId, type UnitTypeId } from '@gd/shared';
 import { useGame } from '../../game/store.ts';
@@ -19,7 +20,7 @@ export function IconBtn({ icon, label, className, onClick, size = 19, active, ..
   return <button type="button" aria-label={label} title={label} aria-pressed={active} className={cx('icon-btn', active && 'text-amber2!', className)} onClick={(e) => { onClick?.(e); }} {...p}><Icon name={icon} size={size} /></button>;
 }
 export const Flag = memo(function Flag({ iso2, w = 24, className }: { iso2: string | undefined; w?: number; className?: string }) {
-  return iso2 ? <img src={asset(`flags/${iso2}.svg`)} alt="" width={w} height={(w * 3) / 4} draggable={false} loading="lazy" className={cx('flex-none border border-black/60 object-cover', className)} style={{ width: w, height: (w * 3) / 4 }} /> : null;
+  return iso2 ? <img src={flagUrl(iso2)} alt="" width={w} height={(w * 3) / 4} draggable={false} loading="lazy" className={cx('flex-none border border-black/60 object-cover', className)} style={{ width: w, height: (w * 3) / 4 }} /> : null;
 });
 export function NationTag({ id, w = 20, link = true, className }: { id: NationId; w?: number; link?: boolean; className?: string }) {
   const n = useGame((s) => s.nationById[id]);
@@ -73,10 +74,10 @@ export function Row({ label, children, className }: { label: ReactNode; children
 export const H = ({ children, right, className }: { children: ReactNode; right?: ReactNode; className?: string }) => <div className={cx('flex items-end justify-between gap-2 pb-1 pt-3', className)}><h3 className="text-[1.08rem] leading-none text-text">{children}</h3>{right}</div>;
 export const Empty = ({ icon = 'info', children }: { icon?: IconName; children: ReactNode }) => <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-dim"><Icon name={icon} size={28} className="text-line2" /><p className="max-w-72">{children}</p></div>;
 
-export function Segmented<T extends string | number>({ options, value, onChange, label, className }: { options: { id: NoInfer<T>; label: ReactNode; title?: string }[]; value: T; onChange(v: NoInfer<T>): void; label: string; className?: string }) {
+export function Segmented<T extends string | number>({ options, value, onChange, label, className, testid }: { testid?: string; options: { id: NoInfer<T>; label: ReactNode; title?: string }[]; value: T; onChange(v: NoInfer<T>): void; label: string; className?: string }) {
   return (
     <div role="radiogroup" aria-label={label} className={cx('flex border border-line2 bg-ink', className)}>
-      {options.map((o) => <button key={String(o.id)} type="button" role="radio" aria-checked={value === o.id} title={o.title} onClick={() => { onChange(o.id); }} className={cx('cond min-h-9 flex-1 px-2 text-[0.98rem] font-semibold leading-tight pointer-coarse:min-h-11', value === o.id ? 'bg-amber text-[#1b1303]' : 'text-dim hover:bg-white/5 hover:text-text')}>{o.label}</button>)}
+      {options.map((o) => <button key={String(o.id)} type="button" role="radio" data-testid={testid && `${testid}-${o.id}`} aria-checked={value === o.id} title={o.title} onClick={() => { onChange(o.id); }} className={cx('cond min-h-9 flex-1 px-2 text-[0.98rem] font-semibold leading-tight pointer-coarse:min-h-11', value === o.id ? 'bg-amber text-[#1b1303]' : 'text-dim hover:bg-white/5 hover:text-text')}>{o.label}</button>)}
     </div>
   );
 }
@@ -93,8 +94,8 @@ export function Range({ value, max, min = 0, step = 1, onChange, label, disabled
   const f = max > min ? ((value - min) / (max - min)) * 100 : 0;
   return <input type="range" aria-label={label} min={min} max={max} step={step} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))} style={{ '--fill': `${f}%` } as React.CSSProperties} />;
 }
-export function SearchField({ value, onChange, placeholder }: { value: string; onChange(v: string): void; placeholder: string }) {
-  return <label className="relative block flex-1"><Icon name="search" size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" /><input className="field pl-8!" type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} /></label>;
+export function SearchField({ value, onChange, placeholder, testid }: { testid?: string; value: string; onChange(v: string): void; placeholder: string }) {
+  return <label className="relative block flex-1"><Icon name="search" size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" /><input data-testid={testid} className="field pl-8!" type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} /></label>;
 }
 
 /** Finestra modale: solo per conferme che contano. */
@@ -106,7 +107,7 @@ export function DialogHost() {
     <div className="a-fade absolute inset-0 z-50 grid place-items-center bg-black/55 p-4" onClick={() => d.resolve(false)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); d.resolve(false); } }}>
       <div role="alertdialog" aria-modal="true" aria-labelledby="dlg-t" aria-describedby="dlg-b" className={cx('plate a-up w-full max-w-sm border-t-2', d.danger ? 'border-t-hostile' : 'border-t-amber')} onClick={(e) => e.stopPropagation()}>
         <div className="p-4"><h2 id="dlg-t" className="text-xl leading-tight">{d.title}</h2><p id="dlg-b" className="mt-2 whitespace-pre-line text-dim">{d.body}</p></div>
-        <div className="flex gap-2 border-t border-line p-3"><Btn className="flex-1" onClick={() => d.resolve(false)}>{d.cancel ?? 'Annulla'}</Btn><button ref={ref} type="button" className={cx('btn flex-1', d.danger ? 'btn-danger' : 'btn-primary')} onClick={() => { d.resolve(true); }}>{d.confirm}</button></div>
+        <div className="flex gap-2 border-t border-line p-3"><Btn data-testid="dialog-cancel" className="flex-1" onClick={() => d.resolve(false)}>{d.cancel ?? 'Annulla'}</Btn><button ref={ref} type="button" data-testid="dialog-ok" className={cx('btn flex-1', d.danger ? 'btn-danger' : 'btn-primary')} onClick={() => { d.resolve(true); }}>{d.confirm}</button></div>
       </div>
     </div>
   );

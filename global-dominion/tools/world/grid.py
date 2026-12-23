@@ -9,6 +9,7 @@ import numpy as np
 import numba as nb
 import rasterio.features, rasterio.transform
 import shapely
+from shapely.ops import linemerge
 from shapely.geometry import shape, Point, box
 from common import *
 from config import *
@@ -233,10 +234,12 @@ def base(P, cities, terr):
     ct = shapely.STRtree([Point(q[0], q[1]) for q in cities]); cpop = np.array([q[2] for q in cities], float)
     rivE, rivS = np.zeros_like(seaE), np.zeros_like(seaS); gaps = set(); nr = 0
     slow = np.isin(t, (5, 6, 3))
-    for f in load_ne('ne_10m_rivers_lake_centerlines'):
+    byname = defaultdict(list)  # NE spezza i fiumi in tratti: i varchi vanno distanziati sul corso intero
+    for n, f in enumerate(load_ne('ne_10m_rivers_lake_centerlines')):
         p = f['properties']
-        if not f['geometry'] or (p['scalerank'] if p['scalerank'] is not None else 99) > 5: continue
-        for l in lines(shape(f['geometry'])):
+        if f['geometry'] and (p['scalerank'] if p['scalerank'] is not None else 99) <= 5: byname[p.get('name') or n].append(shape(f['geometry']))
+    for g in byname.values():
+        for l in lines(linemerge(shapely.union_all(g)) if len(g) > 1 else g[0]):
             X = [x for x in crossings(l) if play[x[0], x[1]]]
             nr += 1
             for r, c, d, km in X: (rivS if d else rivE)[r, c] = True
@@ -251,10 +254,10 @@ def base(P, cities, terr):
                 km = X[j][3]; dm = 14 if rc == 2 else 26 if rc else 34
                 if all(abs(km - g) >= dm for g in got): got.append(km); gaps.add(X[j][:3])
             # lunghi tratti senza ponti: un varco (guado, traghetto) a distanza plausibile
-            total = X[-1][3]; got = sorted(got); far = 260 if np.mean([slow[x[0], x[1]] for x in X]) > .5 else 130
+            total = X[-1][3]; got = sorted(got); far = 130 if np.mean([slow[x[0], x[1]] for x in X]) > .5 else 90
             pts = [0] + got + [total]
             for a, b in zip(pts, pts[1:]):
-                n = int((b - a) // far)
+                n = int((b - a) / far + .5)  # nessun tratto più lungo di una volta e mezza `far`, anche quando il fiume è corto
                 for i in range(1, n + 1):
                     at = a + (b - a) * i / (n + 1); j = min(range(len(X)), key=lambda j: abs(X[j][3] - at)); gaps.add(X[j][:3])
     for r, c, d in gaps: (rivS if d else rivE)[r, c] = False
@@ -341,35 +344,39 @@ def heal(g, hot):
             a, b = f(lab[r, c]), f(o[r, c])
             if a != b: par[a] = b; bar[r, c] = False; n1 += 1
     # 2. pezzi non a contatto della stessa massa; 3. isole con città
-    lab, nl = label(land, g['seaE'], g['seaS']); size = np.bincount(lab[land], minlength=nl); hotc = {}
-    for (r, c), nat in hot: hotc.setdefault(int(lab[r, c]), nat)
-    rr, cc = np.nonzero(land); L_ = lab[rr, cc]; o = np.argsort(L_, kind='stable'); rr, cc, L_ = rr[o], cc[o], L_[o]; st = np.searchsorted(L_, np.arange(nl + 1))
-    M = comp[rr[st[:-1]], cc[st[:-1]]]; bym = defaultdict(list)
-    for i in range(nl): bym[int(M[i])].append(i)
-    same_ = lambda n, a: np.roll(lab, n, a) == lab; shore = land & ~(same_(1, 1) & same_(-1, 1) & same_(1, 0) & same_(-1, 0)); sr, sc = np.nonzero(shore); T = cKDTree(np.column_stack([sr, sc]))
-    done = np.arange(nl)
-    def f2(x):
-        while done[x] != x: x = done[x]
-        return x
-    nat_of = g['nat']
-    for i in np.argsort(size):
-        i = int(i)
-        if size[i] < 10 and i not in hotc: continue
-        same = len(bym[int(M[i])]) > 1 and M[i] >= 0 and size[i] < max(size[j] for j in bym[int(M[i])])
-        c1 = np.column_stack([rr[st[i]:st[i + 1]], cc[st[i]:st[i + 1]]]); k = math.cos(math.radians(gcell_ll(*c1[0])[1])); km2 = size[i] * KM * KM * k
-        isl = i in hotc and km2 < 4300
-        if not (same or isl): continue
-        c1 = c1[shore[c1[:, 0], c1[:, 1]]]; best = None
-        for a, js in zip(c1, T.query_ball_point(c1, 6 if same else 2.9)):
-            for j in js:
-                b = (int(sr[j]), int(sc[j])); l2 = int(lab[b])
-                if f2(l2) == f2(i): continue
-                sm = comp[b] == M[i] and M[i] >= 0
-                if not sm and not (isl and nat_of[prov[b]] == hotc[i] and size[l2] > size[i]): continue
-                d = (0 if sm else 3) + math.hypot(a[0] - b[0], a[1] - b[1]) + (0 if max(abs(a[0] - b[0]), abs(a[1] - b[1])) < 2 else .5)
-                if best is None or d < best[0]: best = (d, (int(a[0]), int(a[1])), b, sm)
-        if best:
-            _causeway(g, best[1], best[2], 0 if best[3] else 2); done[f2(i)] = f2(int(lab[best[2]])); n2 += best[3]; n3 += not best[3]
+    for _ in range(6):  # a ripetizione: pezzi uniti fra loro possono restare staccati dal corpo principale
+        m2 = m3 = 0; land = ok()
+        lab, nl = label(land, g['seaE'], g['seaS']); size = np.bincount(lab[land], minlength=nl); hotc = {}
+        for (r, c), nat in hot: hotc.setdefault(int(lab[r, c]), nat)
+        rr, cc = np.nonzero(land); L_ = lab[rr, cc]; o = np.argsort(L_, kind='stable'); rr, cc, L_ = rr[o], cc[o], L_[o]; st = np.searchsorted(L_, np.arange(nl + 1))
+        M = comp[rr[st[:-1]], cc[st[:-1]]]; bym = defaultdict(list)
+        for i in range(nl): bym[int(M[i])].append(i)
+        same_ = lambda n, a: np.roll(lab, n, a) == lab; shore = land & ~(same_(1, 1) & same_(-1, 1) & same_(1, 0) & same_(-1, 0)); sr, sc = np.nonzero(shore); T = cKDTree(np.column_stack([sr, sc]))
+        done = np.arange(nl)
+        def f2(x):
+            while done[x] != x: x = done[x]
+            return x
+        nat_of = g['nat']
+        for i in np.argsort(size):
+            i = int(i)
+            if size[i] < 10 and i not in hotc: continue
+            same = len(bym[int(M[i])]) > 1 and M[i] >= 0 and size[i] < max(size[j] for j in bym[int(M[i])])
+            c1 = np.column_stack([rr[st[i]:st[i + 1]], cc[st[i]:st[i + 1]]]); k = math.cos(math.radians(gcell_ll(*c1[0])[1])); km2 = size[i] * KM * KM * k
+            isl = i in hotc and km2 < 4300
+            if not (same or isl): continue
+            c1 = c1[shore[c1[:, 0], c1[:, 1]]]; best = None
+            for a, js in zip(c1, T.query_ball_point(c1, 6 if same else 2.9)):
+                for j in js:
+                    b = (int(sr[j]), int(sc[j])); l2 = int(lab[b])
+                    if f2(l2) == f2(i): continue
+                    sm = comp[b] == M[i] and M[i] >= 0
+                    if not sm and not (isl and nat_of[prov[b]] == hotc[i] and size[l2] > size[i]): continue
+                    d = (0 if sm else 3) + math.hypot(a[0] - b[0], a[1] - b[1]) + (0 if max(abs(a[0] - b[0]), abs(a[1] - b[1])) < 2 else .5)
+                    if best is None or d < best[0]: best = (d, (int(a[0]), int(a[1])), b, sm)
+            if best:
+                _causeway(g, best[1], best[2], 0 if best[3] else 2); done[f2(i)] = f2(int(lab[best[2]])); m2 += best[3]; m3 += not best[3]
+        n2 += m2; n3 += m3
+        if not m2 + m3: break
     print(f'  terraferma ricucita: {n1} contatti, {n2} istmi; ponti verso isole {n3}')
 
 

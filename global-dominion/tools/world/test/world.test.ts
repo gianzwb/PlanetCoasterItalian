@@ -26,13 +26,15 @@ function* samples(geom: readonly (readonly [number, number])[]) {
 
 describe('world.json', () => {
   it('ha dimensioni e conteggi attesi', () => {
-    expect(statSync(file).size).toBeLessThan(5_000_000);
+    expect(statSync(file).size).toBeLessThan(7_000_000);
     expect(w.nations.length).toBeGreaterThanOrEqual(150);
-    expect(w.provinces.length).toBeGreaterThanOrEqual(900);
-    expect(w.provinces.length).toBeLessThanOrEqual(1300);
+    expect(w.provinces.length).toBeGreaterThanOrEqual(2300);
+    expect(w.provinces.length).toBeLessThanOrEqual(2700);
     const n = (id: string) => w.nations.find((x) => x.id === id)!.provinceIds.length;
-    for (const id of ['USA', 'RUS', 'CHN', 'IND']) expect(n(id)).toBeGreaterThanOrEqual(35);
-    expect(n('ITA')).toBeGreaterThanOrEqual(14);
+    for (const id of ['USA', 'RUS', 'CHN', 'IND']) expect(n(id)).toBeGreaterThanOrEqual(80);
+    expect(n('ITA')).toBeGreaterThanOrEqual(40);
+    const rural = w.provinces.filter((p) => p.cityIds.length === 0).length / w.provinces.length;
+    expect(rural).toBeGreaterThan(.35); expect(rural).toBeLessThan(.5);
     expect(w.nav.nodes.filter((x) => x.kind === 'sea').length).toBeGreaterThan(1400);
     expect(w.nav.nodes.filter((x) => x.kind === 'sea').length).toBeLessThan(3200);
   });

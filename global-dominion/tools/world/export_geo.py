@@ -36,7 +36,7 @@ def feat(g, n=3, **p):
     m = mapping(g); return {'type': 'Feature', 'properties': p, 'geometry': {'type': m['type'], 'coordinates': rc(m['coordinates'], n)}}
 
 
-def topology(name, geoms, tol, q):
+def topology(name, geoms, tol, q, free=()):
     """Archi condivisi quantizzati a 1/q di grado, con le province a sinistra e a destra (-1 = mare o terra neutrale)."""
     cov = shapely.coverage_simplify(geoms, tol)
     rings = []  # (provincia, poligono, anello) in interi
@@ -77,7 +77,11 @@ def topology(name, geoms, tol, q):
         o = [s[0][0], s[0][1]]
         for t in range(1, len(s)): o += [s[t][0] - s[t - 1][0], s[t][1] - s[t - 1][1]]
         flat.append(o)
-    write(name, {'q': q, 'provinces': provs, 'arcs': flat, 'sides': sides})
+    fr = []  # terre senza provincia: solo per la modalità strategica
+    for p in free:
+        c = np.round(np.asarray(p.simplify(tol).exterior.coords)[:-1] * q).astype(int); c = c[np.any(c != np.roll(c, 1, 0), 1)]
+        if len(c) >= 3: fr.append([*c[0].tolist(), *np.diff(c, axis=0).ravel().tolist()])
+    write(name, {'q': q, 'provinces': provs, 'arcs': flat, 'sides': sides, 'free': fr})
     print('   archi', len(arcs), 'vertici', sum(len(a) for a in arcs))
 
 
@@ -116,7 +120,10 @@ def build():
     lakes = [(shape(f['geometry']), f['properties']) for f in load_ne('ne_10m_lakes') if f['geometry']]
     # i grandi laghi restano fuori dalla tinta politica
     big = unary_union([g for g, p in lakes if (p['scalerank'] or 0) <= 1 and g.area > .35])
-    print('topologia'); topology('topology.json', G, .022, 500); topology('topology-hi.json', G, .0035, 2000)
+    from provinces import drawn_land, polys
+    owned = STRtree([q for g in G for q in polys(g)]); land = polys(drawn_land())
+    free = [q for q in land if q.area > 2e-3 and q.bounds[1] > -60 and not len(owned.query(q, 'intersects'))]
+    print('topologia; terre senza provincia', len(free)); topology('topology.json', G, .022, 500, free); topology('topology-hi.json', G, .0035, 2000, free)
 
     # ── laghi e fiumi ──
     write('lakes.geojson', fc([feat(g.simplify(.004), r=int(p['scalerank'] or 0)) for g, p in lakes if g.area > 2e-3]))
@@ -170,7 +177,17 @@ def build():
     write('rails.geojson', fc([feat(q.simplify(.012)) for l in rl.values() for q in getattr(linemerge(l), 'geoms', [linemerge(l)]) if q.length > .35]))
 
     # ── aree urbane ──
-    write('urban.geojson', fc([feat(shape(f['geometry']).simplify(.004), a=round(f['properties']['area_sqkm'])) for f in load_ne('ne_10m_urban_areas') if f['geometry'] and f['properties']['area_sqkm'] > 9]))
+    # l'area della città (id = indice in world.cities) porta c = livello; un agglomerato con più città appartiene alla maggiore
+    of = {}
+    for c, u in sorted(zip(W['cities'], F['urbans']), key=lambda t: t[0]['population']):
+        if u is not None: of[int(u)] = c
+    uf = []
+    for n, f in enumerate(load_ne('ne_10m_urban_areas')):
+        c = of.get(n)
+        if not f['geometry'] or not c and f['properties']['area_sqkm'] <= 9: continue
+        q = feat(shape(f['geometry']).simplify(.004), a=round(f['properties']['area_sqkm'])); uf.append(q)
+        if c: q['id'] = c['index']; q['properties']['c'] = c['tier']
+    print('  città con area urbana', len(of)); write('urban.geojson', fc(uf))
 
     # ── città minori, aeroporti, porti ──
     tree = STRtree(G); main = {(p['cityName']) for p in W['provinces']}; feats = []

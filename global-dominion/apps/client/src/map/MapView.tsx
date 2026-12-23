@@ -12,7 +12,8 @@ import { CityLocator, cityFC } from './cityLayer.ts';
 import { ProvinceLocator, decode, navRoads, outline, provinceLabelFC, smooth, type Geometry, type Topology } from './geometry.ts';
 import { addImages } from './images.ts';
 import { bindHighlight, detachCamera, emitMenuNationPick, mapApi, replayCamera } from './mapApi.ts';
-import { CLOSE_PROTOCOL, EMPTY, FOG_LAYER, TILE_PROTOCOL, GEO_EXT, WORLD_BASE, buildStyle } from './style.ts';
+import { strategicPaint } from './strategic.ts';
+import { BASE_LOOK, CLOSE_PROTOCOL, EMPTY, FOG_LAYER, TILE_PROTOCOL, GEO_EXT, WORLD_BASE, buildStyle } from './style.ts';
 import './map.css';
 
 setWorkerUrl(new URL(workerUrl, document.baseURI).href);
@@ -201,7 +202,7 @@ class MapController {
     const m = this.map;
     this.geom = g; this.locate = new ProvinceLocator(g);
     this.arcState = [];
-    this.src('prov').setData(g.provinceFC); this.src('borders').setData(g.borderFC);
+    this.src('prov').setData(g.provinceFC); this.src('borders').setData(g.borderFC); this.src('glow').setData(g.glowFC);
     this.paint(useGame.getState()); this.paintSelection(useGame.getState()); this.paintHighlight();
   }
 
@@ -218,7 +219,7 @@ class MapController {
     const locate = new ProvinceLocator(g);
     this.src('prov').setData(g.provinceFC);
     if (!(await rest())) return;
-    this.src('borders').setData(g.borderFC);
+    this.src('borders').setData(g.borderFC); this.src('glow').setData(g.glowFC);
     this.geom = g; this.locate = locate; this.arcState = [];
     this.paint(useGame.getState());
     if (!(await rest())) return;
@@ -249,7 +250,7 @@ class MapController {
 
   /* ── stato di gioco → mappa ── */
   private sync(s: GameStore, p: GameStore | null): void {
-    if (!p || s.provinces !== p.provinces || s.phase !== p.phase || s.relations !== p.relations || s.coalitions !== p.coalitions || s.playerNationId !== p.playerNationId) {
+    if (!p || s.provinces !== p.provinces || s.phase !== p.phase || s.relations !== p.relations || s.coalitions !== p.coalitions || s.playerNationId !== p.playerNationId || s.mapStyle !== p.mapStyle || s.strategicColors !== p.strategicColors || (s.mapStyle === 'strategic' && s.nations !== p.nations)) {
       if (!p || s.phase !== p.phase || s.playerNationId !== p.playerNationId) { this.painted = []; }
       this.paint(s);
     }
@@ -281,15 +282,23 @@ class MapController {
     if (c) for (const id in s.nations) if (s.nations[id]!.coalitionId === c) out.add(id);
     return out;
   }
+  /** Colori di province e confini dal proprietario attuale. In modalità strategica cambia solo la tavolozza: proprietari e dati restano gli stessi. */
   private paint(s: GameStore): void {
     const g = this.geom; if (!g) return;
-    const m = this.map, me = s.playerNationId, playing = s.phase === 'playing';
+    const m = this.map, me = s.playerNationId, playing = s.phase === 'playing', strategic = playing && s.mapStyle === 'strategic';
     let changed = this.arcState.length === 0;
+    for (const p of this.world.provinces) this.owners[p.index] = (playing && s.provinces[p.id]?.owner) || p.nationId;
+    const tint = strategic ? strategicPaint(s, this.world, this.owners, this.colors) : this.owners.map((o) => this.colors[o] ?? '#888888');
     for (const p of this.world.provinces) {
-      const owner = (playing && s.provinces[p.id]?.owner) || p.nationId;
-      if (this.painted[p.index] === owner) continue;
-      changed = true; this.owners[p.index] = owner; this.painted[p.index] = owner;
-      m.setFeatureState({ source: 'prov', id: p.index }, { c: this.colors[owner] ?? '#888888', occ: owner === p.nationId ? 0 : 1 });
+      const key = `${this.owners[p.index]}${tint[p.index]}`;
+      if (this.painted[p.index] === key) continue;
+      changed = true; this.painted[p.index] = key;
+      m.setFeatureState({ source: 'prov', id: p.index }, { c: tint[p.index], occ: this.owners[p.index] === p.nationId ? 0 : 1 });
+    }
+    const free = strategic ? s.strategicColors.uncontrolled : '';
+    if (this.look !== strategic || this.freeColor !== free) {
+      this.freeColor = free; m.setPaintProperty('free', 'fill-color', free || '#888888');
+      if (this.look !== strategic) { this.look = strategic; for (const [layer, prop, political, tactical] of BASE_LOOK) m.setPaintProperty(layer, prop as never, (strategic ? tactical : political) as never); }
     }
     const friends = playing ? this.friends(s) : new Set<NationId>();
     const foes = new Set<NationId>();
@@ -298,20 +307,20 @@ class MapController {
     if (!changed && sig === this.warSig) return;
     this.warSig = sig;
     g.topo.sides.forEach(([a, b], i) => {
-      const l = this.owners[a]!, r = b < 0 ? null : this.owners[b]!;
+      const l = this.owners[a]!, r = b < 0 ? null : this.owners[b]!, cl = tint[a]!, cr = b < 0 ? '#000000' : tint[b]!;
       const nation = r !== null && l !== r;
       const war = nation && ((friends.has(l) && foes.has(r)) || (friends.has(r) && foes.has(l)));
       const own = (o: NationId | null) => o !== null && friends.has(o);
       // bagliore interno: pieno sui confini tra nazioni, tenue sulla costa
-      const st = nation ? `n${l}${r}${war ? 1 : 0}${own(l) ? 1 : 0}${own(r) ? 1 : 0}` : r === null ? `c${l}${own(l) ? 1 : 0}` : '';
+      const st = nation ? `n${cl}${cr}${war ? 1 : 0}${own(l) ? 1 : 0}${own(r) ? 1 : 0}` : r === null ? `c${cl}${own(l) ? 1 : 0}` : '';
       if (this.arcState[i] === st || (st === '' && this.arcState[i] === undefined)) return;
       this.arcState[i] = st;
-      m.setFeatureState({ source: 'borders', id: g.idBase + i }, {
-        k: nation ? 1 : 0, w: war ? 1 : 0, l: this.colors[l] ?? '#888888', r: r ? this.colors[r] ?? '#888888' : '#000000',
-        gl: nation ? (own(l) ? 1 : .8) : r === null ? (own(l) ? .6 : .18) : 0, gr: nation ? (own(r) ? 1 : .8) : 0,
-      });
+      const f = { k: nation ? 1 : 0, w: war ? 1 : 0, l: cl, r: cr, gl: nation ? (own(l) ? 1 : .8) : r === null ? (own(l) ? .6 : .18) : 0, gr: nation ? (own(r) ? 1 : .8) : 0 };
+      m.setFeatureState({ source: 'borders', id: g.idBase + i }, f); m.setFeatureState({ source: 'glow', id: g.idBase + i }, f);
     });
   }
+  private look = false;
+  private freeColor = '';
   private warSig = '';
   private buildings(s: GameStore): void {
     const f: GeoJSON.Feature[] = [];
@@ -402,15 +411,17 @@ class MapController {
   }
   private hoverCity(i: number): void {
     if (i === this.hoveredCity) return;
-    if (this.hoveredCity >= 0) this.map.setFeatureState({ source: 'cities', id: this.hoveredCity }, { h: 0 });
+    if (this.hoveredCity >= 0) this.cityState(this.hoveredCity, { h: 0 });
     this.hoveredCity = i;
-    if (i >= 0) this.map.setFeatureState({ source: 'cities', id: i }, { h: 1 });
+    if (i >= 0) this.cityState(i, { h: 1 });
   }
+  /** Simbolo e area urbana della città hanno lo stesso indice nelle due sorgenti. */
+  private cityState(id: number, state: Record<string, number>): void { for (const source of ['cities', 'urban']) this.map.setFeatureState({ source, id }, state); }
   private paintCity(s: GameStore): void {
     const i = s.selectedCityId === null ? -1 : this.cityIndex[s.selectedCityId] ?? -1;
-    if (this.pickedCity >= 0) this.map.setFeatureState({ source: 'cities', id: this.pickedCity }, { sel: 0 });
+    if (this.pickedCity >= 0) this.cityState(this.pickedCity, { sel: 0 });
     this.pickedCity = i;
-    if (i >= 0) this.map.setFeatureState({ source: 'cities', id: i }, { sel: 1 });
+    if (i >= 0) this.cityState(i, { sel: 1 });
   }
   private bindApi(): void {
     const m = this.map;

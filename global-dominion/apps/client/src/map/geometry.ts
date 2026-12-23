@@ -9,6 +9,8 @@ export interface Topology {
   arcs: number[][];
   /** Province a sinistra e a destra di ogni arco; -1 = mare o terra neutrale. */
   sides: [number, number][];
+  /** Terre emerse senza provincia (isole non giocabili): anelli esterni in delta come gli archi. */
+  free?: number[][];
 }
 type Ring = LngLat[];
 export interface Geometry {
@@ -18,17 +20,20 @@ export interface Geometry {
   polygons: Ring[][][]; // provincia → poligoni → anelli
   provinceFC: GeoJSON.FeatureCollection;
   borderFC: GeoJSON.FeatureCollection;
+  /** Solo gli archi che possono portare un alone, ammorbiditi: scostando una linea seghettata nascono punte. */
+  glowFC: GeoJSON.FeatureCollection;
 }
 
 /** idBase distingue gli archi delle due risoluzioni: gli stati già assegnati non passano agli archi sbagliati. */
 export function decode(topo: Topology, idBase = 0): Geometry {
   const q = topo.q;
-  const arcs = topo.arcs.map((a) => {
+  const line = (a: number[]) => {
     const out: LngLat[] = [[a[0]! / q, a[1]! / q]];
     let x = a[0]!, y = a[1]!;
     for (let i = 2; i < a.length; i += 2) { x += a[i]!; y += a[i + 1]!; out.push([x / q, y / q]); }
     return out;
-  });
+  };
+  const arcs = topo.arcs.map(line);
   const ring = (refs: number[]): Ring => {
     const out: Ring = [];
     for (const r of refs) {
@@ -43,13 +48,21 @@ export function decode(topo: Topology, idBase = 0): Geometry {
     type: 'FeatureCollection',
     features: polygons.map((coordinates, id) => ({ type: 'Feature', id, properties: {}, geometry: { type: 'MultiPolygon', coordinates } })),
   };
+  topo.free?.forEach((a, i) => { const r = line(a); r.push(r[0]!); provinceFC.features.push({ type: 'Feature', id: polygons.length + i, properties: { f: 1 }, geometry: { type: 'Polygon', coordinates: [r] } }); });
   const lim = 180 - 1e-6;
   const borderFC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
   arcs.forEach((coordinates, id) => {
     if (coordinates.every((c) => Math.abs(c[0]) >= lim)) return; // taglio artificiale sull'antimeridiano
     borderFC.features.push({ type: 'Feature', id: idBase + id, properties: { c: topo.sides[id]![1] < 0 ? 1 : 0 }, geometry: { type: 'LineString', coordinates } });
   });
-  return { topo, idBase, arcs, polygons, provinceFC, borderFC };
+  const glowFC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: borderFC.features.map((f) => ({ ...f, geometry: { type: 'LineString', coordinates: soften((f.geometry as GeoJSON.LineString).coordinates as LngLat[]) } })) };
+  return { topo, idBase, arcs, polygons, provinceFC, borderFC, glowFC };
+}
+
+/** Media mobile a estremi fissi: toglie il dente di sega e conserva l'andamento. */
+function soften(l: LngLat[]): LngLat[] {
+  for (let k = 0; k < 3 && l.length > 2; k++) l = l.map((p, i) => (i === 0 || i === l.length - 1 ? p : [(l[i - 1]![0] + 2 * p[0] + l[i + 1]![0]) / 4, (l[i - 1]![1] + 2 * p[1] + l[i + 1]![1]) / 4]));
+  return l;
 }
 
 /** Contorno delle province indicate: gli archi che hanno una sola delle due facce nell'insieme. */

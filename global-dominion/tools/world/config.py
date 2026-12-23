@@ -16,34 +16,29 @@ DROP_UNITS = {'Bouvetøya', 'Isola Bouvet', 'Isole Paracelso', 'isola Macquarie'
 # Riassegnazioni di singole unità amministrative (confini internazionalmente riconosciuti)
 UNIT_NATION = {('RUS', 'Repubblica autonoma di Crimea'): 'UKR', ('RUS', 'Sebastopoli'): 'UKR'}
 
-# Numero di province per nazione (le altre: 1)
+# Numero di province per nazione (le altre: 1). Le unità NE più estese si dividono prima secondo splits.SEEDS.
 TARGET = dict(
-    USA=50, RUS=50, CHN=42, IND=36, BRA=30, CAN=25, AUS=18, FRA=18, GBR=15, DEU=15, ITA=18, ESP=17, POL=14, UKR=22, TUR=24, JPN=16, KOR=9, PRK=7, IDN=28,
-    PAK=13, IRN=22, SAU=14, EGY=14, KAZ=17, MEX=24, ARG=19, SWE=10, NOR=10, FIN=8, ROU=9, GRC=10, PRT=6, NLD=5, BEL=3, AUT=6, CZE=6, HUN=5, SVK=3, BGR=6, SRB=5,
-    HRV=4, BIH=3, BLR=6, LTU=3, LVA=4, EST=3, DNK=7, CHE=4, IRL=4, ISL=3, ALB=2, MKD=1, KOS=1, MNE=1, SVN=2, MDA=2, GEO=4, ARM=2, AZE=5, CYP=2,
-    IRQ=12, SYR=9, ISR=4, PSX=2, LBN=2, JOR=4, YEM=9, OMN=6, ARE=4, AFG=14, UZB=8, TKM=5, KGZ=4, TJK=4, MNG=11, NPL=4, BGD=6, LKA=4, MMR=12, THA=13,
-    LAO=5, KHM=5, VNM=12, MYS=10, PHL=15, TWN=4, PNG=8, NZL=7,
-    DZA=16, MAR=10, SAH=2, TUN=5, LBY=11, SDN=13, SDS=7, ETH=11, ERI=3, SOM=9, KEN=8, UGA=5, TZA=12, COD=18, COG=5, GAB=4, GNQ=3, CMR=8, CAF=7, TCD=10,
-    NER=9, NGA=18, BEN=3, TGO=2, GHA=6, CIV=7, LBR=3, SLE=2, GIN=5, SEN=5, MRT=9, MLI=9, BFA=5, AGO=13, ZMB=8, ZWE=6, MOZ=10, MWI=3, MDG=8, ZAF=12, NAM=8, BWA=6,
-    CUB=6, HTI=2, DOM=3, GTM=4, HND=4, NIC=4, CRI=2, PAN=3, COL=15, VEN=13, GUY=3, SUR=2, ECU=6, PER=14, BOL=9, PRY=5, CHL=12, URY=4, SLB=1, FJI=1, VUT=1,
-    CPV=1, RWA=1, BDI=1,
+    USA=108, RUS=106, CHN=102, IND=84, BRA=58, CAN=50, IDN=50, TUR=44, FRA=44, MEX=43, ITA=50, UKR=38, AUS=36, ESP=36, JPN=36, DEU=36, GBR=36, IRN=34, DZA=33, COD=32,
+    NGA=32, PHL=32, PAK=30, POL=30, ARG=29, THA=29, ETH=28, KAZ=26, PER=25, COL=25, VNM=25, ZAF=23, MMR=23, SAU=21, TZA=21, AFG=21, SDN=19, AGO=19, EGY=19, VEN=19,
+    CHL=19, MOZ=18, KEN=18, ROU=18, BOL=17, SWE=17, LBY=15, MNG=15, TCD=15, MLI=15, NER=15, MDG=15, IRQ=15, NOR=15, MYS=15, BGD=15, GRC=15, ZMB=14, MAR=14, PNG=14,
+    CMR=14, YEM=14, FIN=14, CAF=12, UZB=12, CIV=12, NZL=12, ECU=12, UGA=12, NAM=11, SOM=11, SDS=11, PRK=11, BGR=11, KOR=11, PRT=11, DNK=10, MRT=10, BWA=10, PRY=10,
+    ZWE=10, OMN=10, BFA=10, GHA=10, LAO=10, BLR=10, SYR=10, KHM=10, TUN=10, NPL=10, CUB=10, HUN=10, AUT=10, CZE=10, IRL=10, SEN=9, TKM=8, COG=8, GIN=8, URY=8, HND=8,
+    GTM=8, AZE=8, SRB=8, HRV=8, CHE=8, NLD=8, GAB=7, KGZ=7, NIC=7, JOR=7, GEO=7, LKA=7, DOM=7, TWN=7, BEL=7, GUY=6, TJK=6, MWI=6, BEN=6, ISL=6, LBR=6, PAN=6, ARE=6,
+    LTU=6, LVA=6, BIH=6, SVK=6, EST=6, MDA=6, SUR=5, ERI=5, CRI=5, ALB=5, ISR=5, SAH=4, TGO=4, ARM=4, HTI=4, SLE=3, BTN=3, GNB=3, LSO=3, SLB=3, BDI=3, GNQ=3, RWA=3,
+    MKD=3, BLZ=3, DJI=3, SLV=3, SVN=3, TLS=3, JAM=3, KOS=3, LBN=3, CYP=3, FJI=2, SWZ=2, MNE=2, BHS=2, VUT=2, GMB=2, PSX=2,
 )
-TARGET = {k: v if v < 8 or k in ('USA', 'RUS', 'CHN', 'IND', 'ITA', 'FRA', 'DEU', 'ESP', 'GBR', 'POL', 'JPN', 'UKR', 'CAN') else round(v * 0.83) for k, v in TARGET.items()}
-# Unità molto estese da dividere seguendo il rilievo (nome NE -> parti)
-SPLIT = {
-    'USA': {'Texas': 3, 'California': 2, 'Alaska': 3},
-    'RUS': {'Sacha-Jacuzia': 4, 'Territorio di Krasnojarsk': 4, 'Territorio di Chabarovsk': 2, 'Irkutsk': 2, "Tjumen'": 1, 'Jamalo-Nenec': 2, 'degli Chanty-Mansi-Jugra': 2,
-            'Territorio della Transbajkalia': 1, 'Arcangelo': 1, 'Repubblica dei Komi': 1, 'della Čukotka': 2, 'Magadan': 1},
-    'CHN': {'Sinkiang': 4, 'regione autonoma del Tibet': 3, 'Mongolia Interna': 4, 'Qinghai': 2, 'Sichuan': 2, 'Gansu': 2, 'Heilongjiang': 2, 'Yunnan': 2, 'Guangdong': 2},
-    'IND': {'Rajasthan': 2, 'Maharashtra': 2, 'Uttar Pradesh': 2, 'Madhya Pradesh': 2},
-    'CAN': {'Québec': 4, 'Ontario': 3, 'Columbia Britannica': 3, 'Alberta': 2, 'Saskatchewan': 2, 'Manitoba': 2, 'Nunavut': 4, "Territori del Nord-Ovest": 2, 'Terranova e Labrador': 2},
-    'AUS': {'Australia Occidentale': 5, 'Queensland': 4, 'Territorio del Nord': 2, 'Australia Meridionale': 2, 'Nuovo Galles del Sud': 2, 'Victoria': 1},
-    'BRA': {'Amazonas': 3, 'Pará': 3, 'Mato Grosso': 2, 'Minas Gerais': 2, 'Bahia': 2, 'San Paolo': 2},
-    'SAU': {'Al-Sharqiyya': 3, 'Al-Riyad': 2, 'Mecca': 1},
-    'PAK': {'Belucistan': 3, 'Punjab': 2, 'Sindh': 2, 'Khyber Pakhtunkhwa': 1},
-    'GRL': {}, 'DZA': {'Tamanrasset': 3, 'Adrar': 2, 'Ouargla': 2}, 'NER': {'Agadez': 3}, 'MLI': {'Timbuctù': 2}, 'LBY': {'Cufra': 2},
-    'KAZ': {'Karaganda': 2}, 'ZAF': {'Capo Settentrionale': 2, 'Capo Orientale': 2}, 'BLR': {}, 'DEU': {},
-    'NAM': {}, 'EGY': {'Wadi al-Jadid': 2, 'Governatorato del Mar Rosso': 1}, 'IDN': {'Papua': 2}, 'TWN': {}, 'NZL': {}, 'ETH': {'Oromia': 3, 'regione dei Somali': 2}, 'MMR': {}, 'SWE': {}, 'ISL': {},
+# Unità con nome italiano errato o ambiguo in NE: (adm0_a3, name) -> nome
+UNIT_FIX = {
+    ('KOS', 'Prizren'): 'Prizren', ('KOS', 'Kosovo Polje'): 'Kosovo Polje', ('KOS', 'Priština'): 'Pristina', ('LAO', 'Vientiane [prefecture]'): 'Città di Vientiane', ('ITA', 'Genova'): 'Genova', ('ITA', 'La Spezia'): 'La Spezia', ('ITA', 'Bozen'): 'Bolzano',
+    ('MDG', 'Analanjirofo'): 'Analanjirofo', ('MDG', 'Alaotra-Mangoro'): 'Alaotra-Mangoro', ('MDG', 'Bongolava'): 'Bongolava', ('MDG', 'Vakinankaratra'): 'Vakinankaratra', ('MDG', 'Itasy'): 'Itasy',
+}
+# Nomi di provincia migliori di quelli dell'unità NE più popolosa: (nazione, nome) -> nome
+NAME_FIX = {
+    ('GBR', 'Southend-on-Sea'): 'Essex e Kent', ('GBR', 'Brighton & Hove'): 'Sussex', ('GBR', 'Portsmouth'): 'Hampshire', ('GBR', 'Stoke-on-Trent'): 'Staffordshire', ('GBR', 'Bournemouth'): 'Dorset e Wiltshire', ('GBR', 'Leicester'): 'Leicestershire',
+    ('GBR', 'Nottingham'): 'Nottinghamshire', ('GBR', 'Derry'): 'Ulster Occidentale', ('GBR', 'Belfast'): 'Ulster Orientale', ('GBR', 'Cardiff'): 'Galles Meridionale', ('GBR', 'Liverpool'): 'Merseyside', ('GBR', 'Birmingham'): 'Midlands Occidentali',
+    ('MKD', 'Čair'): 'Skopje', ('MKD', 'Municipio di Tetovo'): 'Tetovo', ('MKD', 'Tetovo'): 'Tetovo', ('KWT', 'Capitale'): 'Kuwait', ('VEN', 'Capitale'): 'Caracas', ('PHL', 'Capitale Nazionale'): 'Manila', ('NIC', 'Autonoma Atlantico Nord'): 'Atlantico Nord',
+    ('NIC', 'Autonoma Atlantico Sud'): 'Atlantico Sud', ('HRV', 'Zaratina e Sebenico e Tenin'): 'Zara e Sebenico', ('HRV', 'Karlovac e Lika e di Segna'): 'Karlovac e Lika', ('HRV', 'Litoraneo-montana'): 'Quarnero', ('HRV', 'Brod e della Posavina'): 'Slavonia',
+    ('TJK', 'Distretti di Subordinazione Repubblicana'): 'Hisor', ('TZA', 'Zanzibar Urbana-Ovest'): 'Zanzibar', ('USA', 'Washington'): 'Maryland e Washington', ('USA', 'Costa del Maine'): 'Nuova Inghilterra Settentrionale', ('NZL', 'Isole dei Tre Re'): 'Northland',
 }
 # Regioni di Natural Earth complete da usare come nome
 REGION_NAMES = {
@@ -81,7 +76,7 @@ REGION_FIX = {
 # Unità mai fuse con altre
 KEEP = {'Bioko', 'Kaliningrad', 'Hawaii', 'Isole Falkland', 'Fær Øer', 'Porto Rico', 'Guam', 'Groenlandia', 'Guyana francese', 'Nuova Caledonia', 'Polinesia francese', 'Corsica', 'Sardegna', 'Sicilia', 'Hainan',
         'isole Baleari', 'Canary Is.', 'Islas Baleares', 'Corse', 'Sicily', 'Sardegna', 'Azzorre e Madera', 'Isole Svalbard', 'Tasmania', 'Andamane e Nicobare', 'Okinawa', 'Hokkaido', 'Isola del Principe Edoardo',
-        'Repubblica autonoma di Crimea', 'Sachalin', 'Galápagos', 'Creta', 'Riunione', 'Nuova Zemlja', 'Caraibi olandesi', 'Gibilterra', 'Greater London', 'Capital Region'}
+        'Repubblica autonoma di Crimea', 'Sachalin', 'Galápagos', 'Creta', 'Riunione', 'Nuova Zemlja', 'Caraibi olandesi', 'Gibilterra', 'Greater London', 'Capital Region', 'Isola di Vancouver', 'Isole Riau', 'Zanzibar', 'Nias'}
 
 NAMES_IT = {
     'USA': 'Stati Uniti', 'COD': 'RD del Congo', 'COG': 'Congo', 'MMR': 'Myanmar', 'CZE': 'Cechia', 'SWZ': 'eSwatini', 'CAF': 'Rep. Centrafricana', 'DOM': 'Rep. Dominicana', 'SAH': 'Sahara Occidentale',
@@ -144,7 +139,7 @@ BRIDGES = [
 
 # Omonimie risolte a mano
 DUP_NAMES = {('USA', 'Washington'): 'Washington D.C.'}
-UNIT_REGION = {('GNQ', 'Bioko Nord'): 'Bioko', ('GNQ', 'Bioko Sud'): 'Bioko', ('GNQ', 'Annobón'): 'Bioko'}
+UNIT_REGION = {('TZA', 'Zanzibar Urbana-Ovest'): 'Zanzibar', ('TZA', 'Zanzibar Centro-Sud'): 'Zanzibar', ('TZA', 'Zanzibar Nord'): 'Zanzibar', ('TZA', 'Pemba Nord'): 'Zanzibar', ('TZA', 'Pemba Sud'): 'Zanzibar', ('GNQ', 'Bioko Nord'): 'Bioko', ('GNQ', 'Bioko Sud'): 'Bioko', ('GNQ', 'Annobón'): 'Bioko'}
 
 # ── Peso geopolitico ──
 TIER1 = {'USA', 'RUS', 'CHN'}
@@ -167,7 +162,7 @@ MATERIALS = [(7, 51.4, 200, 1.8), (19, 50.3, 200, 1.8), (38, 48.3, 250, 2), (34,
 TECH_NATIONS = {'USA', 'JPN', 'KOR', 'TWN', 'DEU', 'FRA', 'GBR', 'CHN', 'ITA', 'NLD', 'CHE', 'SWE', 'FIN', 'ISR', 'SGP', 'BEL', 'AUT', 'DNK', 'IRL', 'CAN', 'ESP', 'CZE', 'MYS', 'POL', 'IND', 'AUS', 'NOR', 'HUN', 'EST', 'LUX', 'BRA', 'MEX', 'RUS', 'VNM', 'THA', 'PHL', 'SVK', 'SVN', 'TUR', 'UKR', 'ROU', 'ARE'}
 
 # Città principali fissate a mano: (nazione, nome della provincia) -> (città, lng, lat, abitanti)
-CITY_FIX = {('SDS', 'Equatoria Centrale'): ('Giuba', 31.58, 4.85, 525000), ('SAH', 'Sahara Occidentale'): ('Dachla', -15.93, 23.70, 106000), ('PSX', 'Cisgiordania'): ('Ramallah', 35.206, 31.903, 153000)}
+CITY_FIX = {('SDS', 'Equatoria Centrale'): ('Giuba', 31.58, 4.85, 525000), ('SAH', 'Tifariti'): ('Tifariti', -10.567, 26.158, 6000), ('PSX', 'Cisgiordania'): ('Ramallah', 35.206, 31.903, 153000)}
 
 # ── fiumi: esonimi italiani (chiave: nome o nome inglese in Natural Earth) ──
 RIVER_IT = {

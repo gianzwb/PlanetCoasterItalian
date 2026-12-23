@@ -28,6 +28,14 @@ const HALO = '#11181d';
 /** Aggiunto a mappa pronta: una sorgente canvas non è ammessa nello stile iniziale. Va sotto 'coast'. */
 export const FOG_LAYER: LayerSpecification = { id: 'fog', type: 'raster', source: 'fog', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0, 'raster-resampling': 'linear' } };
 
+const TINT = ['interpolate', ['linear'], ['zoom'], 1.5, .46, 3.5, .36, 5, .27, 6.5, .18, 8, .12];
+/** Proprietà che distinguono le due modalità: [strato, proprietà, politica, strategica]. In quella strategica la pittura si smorza e la tinta prevale, il rilievo resta. */
+export const BASE_LOOK: [string, string, unknown, unknown][] = [
+  ['tint', 'fill-opacity', TINT, ['interpolate', ['linear'], ['zoom'], 1.5, .74, 4, .68, 6, .58, 8, .46]],
+  ['free', 'fill-opacity', 0, ['interpolate', ['linear'], ['zoom'], 1.5, .7, 6, .55, 8, .4]],
+  ...['base', 'detail', 'close'].flatMap((l): [string, string, unknown, unknown][] => [[l, 'raster-saturation', 0, -.4], [l, 'raster-contrast', 0, -.12]]),
+];
+
 export function buildStyle(tileSize: number): StyleSpecification {
   const geo = (data: string | GeoJSON.FeatureCollection, extra: object = {}) => ({ type: 'geojson' as const, data, tolerance: .3, ...extra });
   const layers: LayerSpecification[] = [
@@ -39,9 +47,10 @@ export function buildStyle(tileSize: number): StyleSpecification {
     { id: 'close', type: 'raster', source: 'close', minzoom: 6.5, paint: { 'raster-fade-duration': 220 } },
 
     // ── tinta politica dal proprietario attuale ──
-    { id: 'tint', type: 'fill', source: 'prov', paint: {
+    { id: 'tint', type: 'fill', source: 'prov', filter: ['!', ['has', 'f']], paint: {
       'fill-color': ['to-color', fs('c', '#888888')] as unknown as E, 'fill-antialias': false,
-      'fill-opacity': ['interpolate', ['linear'], ['zoom'], 1.5, .46, 3.5, .36, 5, .27, 6.5, .18, 8, .12] as unknown as E } },
+      'fill-opacity': TINT as unknown as E } },
+    { id: 'free', type: 'fill', source: 'prov', filter: ['has', 'f'], paint: { 'fill-color': '#888888', 'fill-antialias': false, 'fill-opacity': 0 } },
     { id: 'occupied', type: 'fill', source: 'prov', minzoom: 3, paint: { 'fill-pattern': 'p-hatch', 'fill-antialias': false, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 3, ['*', .4, fs('occ', 0)], 6, ['*', .6, fs('occ', 0)]] as unknown as E } },
     { id: 'hover', type: 'fill', source: 'prov', paint: { 'fill-color': '#fff6df', 'fill-opacity': ['*', .10, fs('h', 0)] as unknown as E } },
 
@@ -58,6 +67,13 @@ export function buildStyle(tileSize: number): StyleSpecification {
     { id: 'urban', type: 'fill', source: 'urban', minzoom: 5.6, filter: ['>=', ['get', 'a'], ['step', ['zoom'], 120, 6.6, 40, 7.4, 0]] as unknown as FilterSpecification, paint: { 'fill-color': '#93897a', 'fill-opacity': z(5.6, 0, 6.6, .4, 7.6, .75) } },
     { id: 'urban-blocks', type: 'fill', source: 'urban', minzoom: 7.2, paint: { 'fill-pattern': 'p-urban', 'fill-opacity': z(7.2, 0, 8, .8) } },
     { id: 'urban-edge', type: 'line', source: 'urban', minzoom: 7, layout: { 'line-join': 'round' }, paint: { 'line-color': '#7e8250', 'line-width': z(7, 2, 8, 5, 10, 16), 'line-blur': z(7, 1.5, 8, 4, 10, 13), 'line-opacity': z(7, 0, 7.8, .85) } },
+
+    // ── area urbana delle città-entità: contorno netto, distinto dai confini di provincia ──
+    { id: 'urban-line', type: 'line', source: 'urban', minzoom: 5.4, filter: ['has', 'c'], layout: { 'line-join': 'round' }, paint: {
+      'line-color': ['case', ['==', fs('sel', 0), 1], '#ffc24d', '#ffe9bd'] as unknown as E,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 5.4, ['case', ['==', fs('sel', 0), 1], 1.4, .5], 7, ['case', ['==', fs('sel', 0), 1], 2.4, 1], 10, ['case', ['==', fs('sel', 0), 1], 3.6, 1.8]] as unknown as E,
+      'line-opacity': ['interpolate', ['linear'], ['zoom'], 5.4, ['max', fs('sel', 0), ['*', .6, fs('h', 0)]], 6.6, ['max', fs('sel', 0), ['*', .95, fs('h', 0)], .5], 9, ['max', fs('sel', 0), ['*', .95, fs('h', 0)], .7]] as unknown as E } },
+    { id: 'urban-sel', type: 'fill', source: 'urban', minzoom: 5, filter: ['has', 'c'], paint: { 'fill-color': '#ffc24d', 'fill-opacity': ['+', ['*', .26, fs('sel', 0)], ['*', .12, fs('h', 0)]] as unknown as E } },
 
     // ── vie di comunicazione ──
     { id: 'rails', type: 'line', source: 'rails', minzoom: 7, paint: { 'line-color': '#25292c', 'line-width': z(7, .7, 10, 2), 'line-opacity': z(7, 0, 7.8, .7) } },
@@ -78,7 +94,7 @@ export function buildStyle(tileSize: number): StyleSpecification {
     { id: 'pborder', type: 'line', source: 'borders', minzoom: 3.2, filter: ['==', ['get', 'c'], 0], layout: { 'line-join': 'round' },
       paint: { 'line-color': '#1a1c18', 'line-width': z(3.2, .35, 5, .8, 8, 1.5), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 3.2, 0, 4, ['*', .6, ['-', 1, fs('k', 0)]], 7, ['*', .72, ['-', 1, fs('k', 0)]]] as unknown as E } },
     ...([['l', -1], ['r', 1]] as const).map(([side, sg]): LayerSpecification => ({
-      id: `glow-${side}`, type: 'line', source: 'borders', layout: { 'line-join': 'round' },
+      id: `glow-${side}`, type: 'line', source: 'glow', layout: { 'line-join': 'round' },
       paint: { 'line-color': ['to-color', fs(side, '#000000')] as unknown as E,
         'line-width': z(2, 2.4, 4, 5, 6, 8, 9, 13), 'line-offset': z(2, sg * 1.1, 4, sg * 2.3, 6, sg * 3.7, 9, sg * 6), 'line-blur': z(2, 1, 4, 2.4, 6, 4, 9, 7),
         // da lontano le coste frastagliate restano pulite: il colore corre soprattutto sui confini
@@ -109,9 +125,9 @@ export function buildStyle(tileSize: number): StyleSpecification {
     { id: 'towns', type: 'symbol', source: 'places', minzoom: 6.2, filter: and(['==', ['get', 'k'], 'town'], ['>=', ['get', 'pop'], ['step', ['zoom'], 250000, 7, 60000, 8, 0]]),
       layout: { 'icon-image': 'town', 'icon-size': z(6, .8, 9, 1.3), 'text-field': ['get', 'name'], 'text-font': ['gd-medium'], 'text-size': z(6.2, 10.5, 9, 14), 'text-anchor': 'left', 'text-offset': [.55, 0], 'text-optional': true, 'symbol-sort-key': ['-', 0, ['get', 'pop']] as unknown as E },
       paint: { 'text-color': '#f6f0e0', 'text-halo-color': HALO, 'text-halo-width': 1.5, 'text-halo-blur': .3, 'text-opacity': z(6.2, 0, 6.8, 1), 'icon-opacity': z(6.2, 0, 6.8, 1) } },
-    { id: 'prov-name', type: 'symbol', source: 'provlab', minzoom: 5, filter: ['>=', ['*', ['get', 'a'], ['^', 2, ['zoom']]], 13000] as unknown as FilterSpecification,
-      layout: { 'text-field': ['get', 'name'], 'text-font': ['gd-medium'], 'text-size': z(5, 9.5, 7, 13, 9, 18), 'text-letter-spacing': .16, 'text-max-width': 8, 'text-padding': 6 },
-      paint: { 'text-color': '#fff6e2', 'text-halo-color': 'rgba(13,18,22,.9)', 'text-halo-width': 1.4, 'text-halo-blur': .4, 'text-opacity': z(5, 0, 5.7, .8, 7, .95) } },
+    { id: 'prov-name', type: 'symbol', source: 'provlab', minzoom: 5, filter: ['>=', ['*', ['get', 'a'], ['^', 2, ['zoom']]], 11000] as unknown as FilterSpecification,
+      layout: { 'text-field': ['get', 'name'], 'text-font': ['gd-italic'], 'text-size': z(5, 9.5, 7, 13, 9, 17), 'text-letter-spacing': .2, 'text-max-width': 8, 'text-padding': 6 },
+      paint: { 'text-color': '#e8dcbd', 'text-halo-color': 'rgba(13,18,22,.75)', 'text-halo-width': 1.1, 'text-halo-blur': .5, 'text-opacity': z(5, 0, 5.6, .72, 7, .85) } },
     // alone della città sotto il puntatore e anello di quella scelta
     { id: 'city-ring', type: 'circle', source: 'cities', filter: ['>=', ['zoom'], ['get', 'z']] as unknown as FilterSpecification, paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 2.5, ['+', 4.5, ['*', .62, ['get', 'r']]], 7, ['+', 6, ['*', 1.15, ['get', 'r']]], 10, ['+', 7, ['*', 1.5, ['get', 'r']]]] as unknown as E,
@@ -135,7 +151,7 @@ export function buildStyle(tileSize: number): StyleSpecification {
       base: { type: 'raster', tiles: [`${TILE_PROTOCOL}://{z}/{x}/{y}`], tileSize, minzoom: 0, maxzoom: 5, attribution: 'Rilievo: Terrain Tiles (Mapzen, NASA SRTM, USGS, ETOPO1, GMTED2010, EU-DEM) · Dati: Natural Earth' },
       detail: { type: 'raster', tiles: [`${TILE_PROTOCOL}://{z}/{x}/{y}`], tileSize, minzoom: 6, maxzoom: 6 },
       close: { type: 'raster', tiles: [`${CLOSE_PROTOCOL}://{z}/{x}/{y}/${tileSize === 256 ? 1 : 0}`], tileSize, minzoom: tileSize === 256 ? 8 : 7, maxzoom: tileSize === 256 ? 11 : 10 },
-      prov: geo(EMPTY, { maxzoom: 12 }), borders: geo(EMPTY, { maxzoom: 12, tolerance: .25 }), hl: geo(EMPTY), sel: geo(EMPTY), nav: geo(EMPTY), cities: geo(EMPTY), provlab: geo(EMPTY), ports: geo(EMPTY), buildings: geo(EMPTY),
+      prov: geo(EMPTY, { maxzoom: 12 }), borders: geo(EMPTY, { maxzoom: 12, tolerance: .25 }), glow: geo(EMPTY, { maxzoom: 9, tolerance: 2.2 }), hl: geo(EMPTY), sel: geo(EMPTY), nav: geo(EMPTY), cities: geo(EMPTY), provlab: geo(EMPTY), ports: geo(EMPTY), buildings: geo(EMPTY),
       lakes: geo(EMPTY), rivers: geo(EMPTY), 'rivers-hi': geo(EMPTY), urban: geo(EMPTY), roads: geo(EMPTY), rails: geo(EMPTY), places: geo(EMPTY), 
       // un'unica tessera: le etichette su linea non vengono spezzate né ripetute ai bordi
       labels: geo(`${WORLD_BASE}geo/labels.${GEO_EXT}`, { maxzoom: 0, tolerance: 0 }),

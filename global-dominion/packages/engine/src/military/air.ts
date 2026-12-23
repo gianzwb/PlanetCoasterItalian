@@ -448,7 +448,7 @@ export function airTick(ctx: Ctx, a: ArmyX, ph: number): void {
   }
   const e = envelope(a);
   if (!a.airborne) {
-    if (ph % TICKS_PER_HOUR === 0) delete x.rate;
+    if (tick % TICKS_PER_HOUR === 0) delete x.rate; // tutti alla stessa ora: l'affollamento delle basi si conta una volta sola
     if (x.fuel < 1 && !refuelStep(ctx, a, e) && !x.warned) {
       x.warned = true;
       if (isHuman(ctx, a)) ctx.emit({ type: 'shortage', audience: [a.owner], severity: 'warning', title: `${a.name}: manca il petrolio`, body: 'Le scorte nazionali non bastano per il pieno: il rifornimento procede molto lentamente.', pos: [a.pos[0], a.pos[1]], armyId: a.id, data: { resource: 'oil' } });

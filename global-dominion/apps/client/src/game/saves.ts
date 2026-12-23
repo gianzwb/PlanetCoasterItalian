@@ -7,6 +7,12 @@ import { useGame } from './store.ts';
  * giocatore viene avvisato: la partita non si interrompe mai per colpa di un salvataggio.
  */
 const DB_NAME = 'global-dominion', DB_VERSION = 1, AUTO_SLOTS = 3, EXIT_SLOT = 'auto-uscita';
+/** Versione dello stato leggibile da questo client: deve coincidere con SCHEMA del motore (lo verifica un test). */
+export const SAVE_SCHEMA = 2;
+export const OLD_SAVE = 'Questa partita è stata salvata con una versione precedente del gioco e non può essere aperta. Puoi eliminarla dall’elenco.';
+/** Voce dell'elenco. `compatible: false` = versione precedente: visibile ed eliminabile, non apribile. */
+export type SavedGame = SaveMeta & { compatible: boolean };
+type StoredMeta = SaveMeta & { schema?: number }; // assente nei salvataggi più vecchi
 type Packed = { id: string; gz: boolean; body: ArrayBuffer | string };
 
 /* ───────────── Archivio locale ───────────── */
@@ -53,17 +59,17 @@ async function unpack(p: Packed): Promise<SaveGame> {
   const text = p.gz ? await new Response(new Blob([p.body]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : (p.body as string);
   return JSON.parse(text) as SaveGame;
 }
-async function localList(): Promise<SaveMeta[]> {
+async function localList(): Promise<StoredMeta[]> {
   const db = await database();
-  if (!db) return [...memoryStore.values()].map((s) => s.meta);
-  return done(db.transaction('meta').objectStore('meta').getAll() as IDBRequest<SaveMeta[]>);
+  if (!db) return [...memoryStore.values()].map((s) => ({ ...s.meta, schema: s.schema }));
+  return done(db.transaction('meta').objectStore('meta').getAll() as IDBRequest<StoredMeta[]>);
 }
 async function localWrite(s: SaveGame, packed: Packed): Promise<void> {
   const db = await database();
   if (!db) { memoryStore.set(s.meta.id, s); warnVolatile(); return; }
   try {
     const t = db.transaction(['meta', 'data'], 'readwrite');
-    t.objectStore('meta').put(s.meta); t.objectStore('data').put(packed);
+    t.objectStore('meta').put({ ...s.meta, schema: s.schema } satisfies StoredMeta); t.objectStore('data').put(packed);
     await finished(t); // intestazione e dati insieme, oppure nessuno dei due
   } catch (e) {
     if (e instanceof DOMException && e.name === 'QuotaExceededError') throw new Error('Spazio esaurito nel browser: elimina qualche salvataggio e riprova.');
@@ -106,14 +112,20 @@ async function remote(method: string, path: string, body?: Packed): Promise<Resp
 }
 
 /* ───────────── API pubblica ───────────── */
-/** Tutti i salvataggi, dal più recente. Quelli presenti in entrambi gli archivi compaiono una volta. */
-export async function listSaves(): Promise<SaveMeta[]> {
-  const out = new Map<string, SaveMeta>();
-  const [local, server] = await Promise.all([localList().catch(() => [] as SaveMeta[]), remote('GET', '').then((r) => (r ? (r.json() as Promise<SaveMeta[]>) : [])).catch(() => [])]);
+/** Tutti i salvataggi: prima quelli apribili, dal più recente. Quelli presenti in entrambi gli archivi compaiono una volta. */
+export async function listSaves(): Promise<SavedGame[]> {
+  const out = new Map<string, StoredMeta>();
+  const [local, server] = await Promise.all([localList().catch(() => [] as StoredMeta[]), remote('GET', '').then((r) => (r ? (r.json() as Promise<StoredMeta[]>) : [])).catch(() => [])]);
   for (const m of [...local, ...server]) if (!out.has(m.id) || out.get(m.id)!.savedAt < m.savedAt) out.set(m.id, m);
-  return [...out.values()].sort((a, b) => b.savedAt - a.savedAt);
+  return [...out.values()].map(({ schema, ...m }) => ({ ...m, compatible: schema === SAVE_SCHEMA })).sort((a, b) => Number(b.compatible) - Number(a.compatible) || b.savedAt - a.savedAt);
 }
+/** Legge un salvataggio; se appartiene a una versione precedente spiega perché non si apre. */
 export async function readSave(id: string): Promise<SaveGame | null> {
+  const s = await fetchSave(id);
+  if (s && (s.schema !== SAVE_SCHEMA || s.state?.schema !== SAVE_SCHEMA)) throw new Error(OLD_SAVE);
+  return s;
+}
+async function fetchSave(id: string): Promise<SaveGame | null> {
   const db = await database();
   let own: SaveGame | null = memoryStore.get(id) ?? null;
   if (db) {
@@ -139,7 +151,7 @@ export async function deleteSave(id: string): Promise<void> {
 /* ───────────── Salvataggio automatico ───────────── */
 /** Prossima casella automatica: una libera, altrimenti la più vecchia. */
 async function autoSlot(): Promise<string> {
-  const used = new Map((await localList()).map((m) => [m.id, m.savedAt]));
+  const used = new Map((await localList()).map((m) => [m.id, m.schema === SAVE_SCHEMA ? m.savedAt : 0])); // le vecchie versioni cedono il posto per prime
   const slots = Array.from({ length: AUTO_SLOTS }, (_, i) => `auto-${i + 1}`);
   return slots.find((id) => !used.has(id)) ?? slots.sort((a, b) => used.get(a)! - used.get(b)!)[0]!;
 }

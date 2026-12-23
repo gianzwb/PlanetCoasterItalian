@@ -74,6 +74,7 @@ body { font-family: var(--font-sans); color: var(--color-text); font-size: 0.875
   .btn-ghost:hover:not(:disabled) { color: var(--color-text); background: rgb(255 255 255 / 0.05); }
   .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; color: var(--color-dim); border-radius: 2px; }
   .icon-btn:hover { color: var(--color-text); background: rgb(255 255 255 / 0.06); }
+  .icon-btn:disabled { color: var(--color-faint); opacity: 0.45; background: none; cursor: default; }
   .field { width: 100%; min-height: 2.25rem; padding: 0 0.6rem; background: var(--color-ink); border: 1px solid var(--color-line); border-radius: 2px; color: var(--color-text); }
   .field::placeholder { color: var(--color-faint); }
   .swatch { width: 2.5rem; height: 1.75rem; flex: none; padding: 0; background: none; border: 1px solid var(--color-line2); border-radius: 2px; cursor: inherit; }

@@ -42,12 +42,13 @@ export function potential(world: WorldIndex, id: ProvinceId): Resources {
       ps.forEach((p, i) => {
         // un territorio diviso in due non deve rendere il doppio: conta anche l'estensione
         const land = clamp(Math.pow(Math.max(1, p.area) / meanArea, 0.35), 0.6, 1.5), towns = 1 + TOWNS * Math.log2(Math.max(1, p.cityIds.length));
-        const scale = RESOURCE_SCALE[p.cityTier]! * DEVELOPMENT[n.tier]! * land * towns * grain(world);
+        const hub = RESOURCE_SCALE[p.cityTier]! * DEVELOPMENT[n.tier]!, scale = hub * land * towns * grain(world);
         const r = emptyResources();
         for (const k in BASELINE) r[k as ResourceId] += scale * BASELINE[k as ResourceId]!;
         r.money += (money * weight[i]!) / total;
         r.manpower += 45 * grain(world) + 65 * Math.pow(Math.max(0, p.population) / 1e6, 0.6);
-        r[p.resource] += scale * (p.resource === 'money' ? 0.9 : p.resource === 'manpower' ? 0.4 : 1) * (p.isCity ? 1 : RURAL_PRIMARY);
+        if (p.resource === 'money') r.money += hub * 0.9; // le piazze finanziarie sono poche e non dipendono dall'estensione
+        else r[p.resource] += scale * (p.resource === 'manpower' ? 0.4 : 1) * (p.isCity ? 1 : RURAL_PRIMARY);
         m!.set(p.id, r);
       });
     }

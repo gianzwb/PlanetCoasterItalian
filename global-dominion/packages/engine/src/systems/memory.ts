@@ -1,4 +1,4 @@
-import type { GameState, NationId, ProvinceId, ProvinceState, ResourceBundle, TradableId, UnitTypeId } from '@gd/shared';
+import type { GameState, NationId, ProvinceId, ProvinceState, CityState, ResourceBundle, TradableId, UnitTypeId } from '@gd/shared';
 import type { ModifierKey } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { provincesOf } from '../core/helpers.ts';
@@ -99,6 +99,13 @@ const lists = new WeakMap<GameState, readonly ProvinceState[]>();
 export function provinceList(s: GameState): readonly ProvinceState[] {
   let l = lists.get(s);
   if (!l) lists.set(s, (l = Object.values(s.provinces)));
+  return l;
+}
+const towns = new WeakMap<GameState, readonly CityState[]>();
+/** Tutte le città in ordine stabile, come provinceList. */
+export function cityList(s: GameState): readonly CityState[] {
+  let l = towns.get(s);
+  if (!l) towns.set(s, (l = Object.values(s.cities)));
   return l;
 }
 /** Come enemiesOf, ma con un indice ricostruito quando cambia una guerra (e comunque ogni ora): la domanda si ripete migliaia di volte. */

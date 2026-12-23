@@ -216,7 +216,7 @@ export function groundSpeed(ctx: Ctx, a: Army): number {
   if (b?.carrierId) return ctx.state.armies[b.carrierId] ? 0.9 : 0.5;
   if (!b?.provinceId) return 0.5;
   const l = buildingLevel(ctx, b.provinceId, 'air_base'), cap = baseCapacity(ctx, b.provinceId), used = crowd(ctx.state).get(b.provinceId) ?? 0;
-  const damage = Math.max(ctx.state.provinces[b.provinceId]!.buildingDamage, 0);
+  const main = ctx.world.province(b.provinceId).cityIds[0], damage = Math.max(ctx.state.provinces[b.provinceId]!.buildingDamage, main ? ctx.state.cities[main]!.damage : 0);
   return (l > 0 ? 1 + 0.25 * (l - 1) : 0.6) * (1 - 0.5 * damage) * (used > cap ? Math.max(0.3, cap / used) : 1);
 }
 export const freeSlots = (ctx: Ctx, c: Army, a: Army): number => { let n = carrierSlots(c); for (const id in ctx.state.armies) { const x = ctx.state.armies[id]!; if (x !== a && x.base?.carrierId === c.id) n -= unitCount(x); } return n; };

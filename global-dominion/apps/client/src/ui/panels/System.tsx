@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AUDIO_CHANNELS, audio, type AudioChannel } from '../../audio/index.ts';
 import { deleteSave, listSaves, readSave, serverAvailable, serverUrl, setServerSync, writeSave } from '../../game/saves.ts';
 import { DEFAULT_STRATEGIC, useGame, type MapStyle } from '../../game/store.ts';
+import { usable } from '../lib/format.ts';
 import { LOOK } from '../hud/MapLook.tsx';
 import { tickToDay, type SaveMeta } from '@gd/shared';
 import { STEPS, useSteps } from '../lib/tutorial.ts';
@@ -38,8 +39,8 @@ export function SavesPanel() {
   return (
     <Panel label="Salvataggi" title={playing ? 'Salvataggi' : 'Carica partita'} icon="saves" width={440} sheet="full" onClose={close} onBack={back} bodyClass="pb-3"
       tabs={playing && <form className="flex flex-none gap-2 border-b border-line p-2" onSubmit={(e) => { e.preventDefault(); void save(); }}><input className="field flex-1" maxLength={48} value={name} onChange={(e) => setName(e.target.value)} placeholder={label} aria-label="Nome del salvataggio" /><button type="submit" data-testid="save-new" className="btn btn-primary" disabled={busy}>Salva</button></form>}>
-      {!list ? <p className="px-3 py-6 text-center text-dim">Lettura dell’archivio</p> : list.length ? <ul className="divide-y divide-line/60">{list.map((m) => <li key={m.id} className="flex items-center gap-3 py-2 pl-3 pr-1"><Flag iso2={by[m.nationId]?.iso2} w={36} /><button type="button" title={by[m.nationId]?.name} disabled={busy} onClick={() => void load(m)} className="min-w-0 flex-1 text-left hover:text-amber2"><span className="block truncate font-medium">{m.name}</span><span className="block truncate text-[0.84rem] text-dim">Giorno {m.day} · {when(m.savedAt)}</span></button>
-        <Btn data-testid={`save-load-${m.id}`} disabled={busy} onClick={() => void load(m)}>Carica</Btn>{playing && !m.auto && <IconBtn icon="saves" size={17} label="Sovrascrivi" onClick={() => void save(m)} />}<IconBtn icon="trash" size={17} label="Elimina" onClick={() => void drop(m)} /></li>)}</ul>
+      {!list ? <p className="px-3 py-6 text-center text-dim">Lettura dell’archivio</p> : list.length ? <ul className="divide-y divide-line/60">{list.map((m) => <li key={m.id} className="flex items-center gap-3 py-2 pl-3 pr-1"><Flag iso2={by[m.nationId]?.iso2} w={36} /><button type="button" title={by[m.nationId]?.name} disabled={busy || !usable(m)} onClick={() => void load(m)} className="min-w-0 flex-1 text-left enabled:hover:text-amber2"><span className="block truncate font-medium">{m.name}</span><span className="block truncate text-[0.84rem] text-dim">Giorno {m.day} · {when(m.savedAt)}</span>{!usable(m) && <span className="block text-[0.84rem] leading-tight text-amber2">Versione precedente, non apribile</span>}</button>
+        <Btn data-testid={`save-load-${m.id}`} disabled={busy || !usable(m)} onClick={() => void load(m)}>Carica</Btn>{playing && !m.auto && <IconBtn icon="saves" size={17} label="Sovrascrivi" disabled={busy || !usable(m)} onClick={() => void save(m)} />}<IconBtn icon="trash" size={17} label="Elimina" onClick={() => void drop(m)} /></li>)}</ul>
         : <Empty icon="saves">{playing ? 'Nessun salvataggio. Dai un nome alla partita e premi Salva.' : 'Nessun salvataggio su questo dispositivo.'}</Empty>}
     </Panel>
   );

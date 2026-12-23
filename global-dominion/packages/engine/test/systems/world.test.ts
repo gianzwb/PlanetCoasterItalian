@@ -1,14 +1,13 @@
 // Economia e diplomazia sul mondo reale, con tutti i sistemi veri. Per le prove lunghe: balance.mts.
-import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { RESOURCE_IDS, TRADABLE_IDS, type WorldData } from '@gd/shared';
+import { RESOURCE_IDS, TRADABLE_IDS } from '@gd/shared';
 import { GameEngine } from '../../src/index.ts';
 import { BASE_PRICE } from '../../src/systems/market.ts';
+import { hasRealWorld, realWorld } from './realWorld.ts';
 
-const file = new URL('../../../../apps/client/public/world/world.json', import.meta.url);
-describe.skipIf(!existsSync(file))('mondo reale', () => {
-  it('prima settimana: mercato stabile, poche eliminazioni, nessuna carenza diffusa, ricarica identica', () => {
-    const world = JSON.parse(readFileSync(file, 'utf8')) as WorldData;
+describe.skipIf(!hasRealWorld)('mondo reale', () => {
+  it('prima settimana: mercato stabile, poche eliminazioni, nessuna carenza diffusa, ricarica identica', async () => {
+    const world = await realWorld();
     const e = GameEngine.create(world, { nationId: 'ITA', difficulty: 'normal', seed: 21 }), s = e.state;
     for (let d = 1; d <= 6; d++) {
       const open = { ...s.market.prices };

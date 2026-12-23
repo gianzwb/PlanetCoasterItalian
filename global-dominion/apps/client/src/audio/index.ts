@@ -13,6 +13,7 @@ export const MIX: Record<SoundId, readonly [channel: 'effects' | 'interface', ga
   notify: ['interface', 0.9, 700, 2], cash: ['interface', 1.4, 200, 2], newspaper: ['interface', 0.9, 3000, 2],
   select_infantry: ['interface', 0.75, 250, 1], select_armor: ['interface', 0.75, 250, 1], select_air: ['interface', 0.75, 250, 1], select_navy: ['interface', 0.75, 250, 1],
   select_province: ['interface', 2, 90, 1], order_move: ['interface', 0.9, 150, 2], order_attack: ['interface', 0.8, 400, 2],
+  takeoff: ['effects', 0.5, 5000, 1], landing: ['effects', 0.45, 5000, 1],
   battle: ['effects', 0.6, 2500, 1], artillery: ['effects', 0.6, 1500, 1], airstrike: ['effects', 0.6, 3000, 2], explosion: ['effects', 0.6, 900, 2],
   captured: ['effects', 0.85, 2500, 3], lost: ['effects', 0.85, 2500, 3], warning: ['effects', 1.1, 2500, 3],
   research: ['effects', 0.9, 1500, 2], production: ['effects', 0.8, 1500, 1], construction: ['effects', 0.8, 1500, 1],
@@ -161,6 +162,16 @@ export function startGameAudio(): () => void {
     // arrivano a gruppi: suonano solo i due più importanti, sfalsati
     [...found].sort((a, b) => MIX[b][3] - MIX[a][3]).slice(0, 2).forEach((s, i) => { if (i) setTimeout(() => audio.play(s), 420); else audio.play(s); });
   });
+  /** Decolli e atterraggi dei velivoli del giocatore; tace oltre 2x, dove si accavallerebbero. */
+  const flights = (now: ReturnType<typeof useGame.getState>, was: ReturnType<typeof useGame.getState>): void => {
+    if (now.phase !== 'playing' || was.phase !== 'playing' || now.speed > 2 || now.tick <= was.tick || now.tick - was.tick > 30) return;
+    for (const id in now.armies) {
+      const a = now.armies[id]!.air?.phase, b = was.armies[id]?.air?.phase;
+      if (!a || !b || a === b) continue;
+      if (a === 'takeoff') return audio.play('takeoff');
+      if (a === 'landing') return audio.play('landing');
+    }
+  };
   const atWar = (s: ReturnType<typeof useGame.getState>): boolean => {
     if (s.phase !== 'playing' || !s.playerNationId) return false;
     for (const k in s.relations) if (s.relations[k]!.war && k.split('|').includes(s.playerNationId)) return true;
@@ -168,6 +179,7 @@ export function startGameAudio(): () => void {
   };
   const offStore = useGame.subscribe((s, p) => {
     musicOn = s.phase !== 'loading';
+    if (s.armies !== p.armies) flights(s, p);
     if (s.relations !== p.relations || s.phase !== p.phase || s.playerNationId !== p.playerNationId) {
       const next: Mood = atWar(s) ? 'tense' : 'calm';
       if (next !== mood) { mood = next; bar = 0; }

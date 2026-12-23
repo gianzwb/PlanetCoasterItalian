@@ -1,8 +1,8 @@
 // Pianificazione degli ordini: la stessa logica serve comandi, anteprime e IA.
-import { UNITS, haversineKm, type Army, type ArmyOrder, type CityId, type LngLat, type MoveTarget, type MovementLeg, type NationId, type ProvinceId } from '@gd/shared';
+import { UNITS, haversineKm, type Army, type ArmyOrder, type CityId, type FuelInfo, type LngLat, type MoveTarget, type MovementLeg, type NationId, type ProvinceId } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { atWar, firesAtSurface, friends, isAlive, maxRange, mayEnter, statOf, type ArmyX } from './armies.ts';
-import { planAir } from './air.ts';
+import { launchAir, planAir } from './air.ts';
 import { afloat, applyRoute, halt } from './movement.ts';
 import { findRoute, locusOf, moverOf, type LegX, type Locus, type Route } from './pathfinding.ts';
 import { sliceEdge, statics } from './statics.ts';
@@ -16,6 +16,10 @@ export interface Plan {
   war?: NationId;
   /** Nuova base aerea. */
   base?: NonNullable<Army['base']>;
+  /** Avviso che non impedisce la partenza. */
+  warning?: string;
+  /** Solo aviazione. */
+  fuel?: FuelInfo;
 }
 export type Planned = Plan | { error: string };
 export const isError = (p: Planned): p is { error: string } => 'error' in p;
@@ -124,11 +128,8 @@ export const warError = (ctx: Ctx, n: NationId): string => `Siamo in pace con ${
 
 /** Applica un piano già convalidato. */
 export function execute(ctx: Ctx, a: ArmyX, p: Plan, append = false): void {
-  if (a.domain === 'air') {
-    if (p.base) a.base = p.base;
-    a.airborne = true;
-    applyRoute(ctx, a, p, p.destination, p.order);
-  } else if (!p.legs.length) { if (!append) halt(ctx, a, p.order.kind === 'move' ? { kind: 'idle' } : p.order); } else applyRoute(ctx, a, p, p.destination, p.order, append);
+  if (a.domain === 'air') return launchAir(ctx, a, p);
+  if (!p.legs.length) { if (!append) halt(ctx, a, p.order.kind === 'move' ? { kind: 'idle' } : p.order); } else applyRoute(ctx, a, p, p.destination, p.order, append);
 }
 
 /** Punti geografici completi del piano, per l'anteprima. */

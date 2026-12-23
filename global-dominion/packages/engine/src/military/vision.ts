@@ -2,6 +2,7 @@
 import { haversineKm, wrapLng, type Army, type ArmyView, type Battle, type LngLat, type NationId, type ProvinceId, type UnitTypeId } from '@gd/shared';
 import type { Ctx } from '../core/context.ts';
 import { airAutonomy, atWar, condition, intel, isAlive, isStealth, leadUnit, maxRange, newEpoch, runtime, statOf, unitCount, type ArmyX } from './armies.ts';
+import { rangeLeftKm } from './fuel.ts';
 import { afloat } from './movement.ts';
 import { legKm, type LegX } from './pathfinding.ts';
 import { sliceEdge, statics } from './statics.ts';
@@ -64,7 +65,7 @@ const pt = (p: LngLat): LngLat => [r3(p[0]), r3(p[1])];
 function motionOf(ctx: Ctx, a: ArmyX, whole: boolean): ArmyView['motion'] {
   const m = a.movement;
   if (!m || a.battleId) return null;
-  const st = statics(ctx.world), points: LngLat[] = [pt(a.pos)];
+  const st = statics(ctx.world), points: LngLat[] = [pt(a.pos)], speeds: number[] = [];
   (whole ? m.legs : m.legs.slice(0, 1)).forEach((l, i) => {
     const x = l as LegX;
     let g: LngLat[];
@@ -73,12 +74,13 @@ function motionOf(ctx: Ctx, a: ArmyX, whole: boolean): ArmyView['motion'] {
       let done = i === 0 ? m.progressKm : 0, k = 0;
       while (k < x.points.length - 1) { const d = haversineKm(x.points[k]!, x.points[k + 1]!); if (d > done) break; done -= d; k++; }
       g = x.points.slice(k);
+      if (x.speeds) for (let j = k; j < x.speeds.length; j++) speeds.push(x.speeds[j]!);
     }
     for (let j = 1; j < g.length; j++) points.push(pt(g[j]!));
   });
   if (points.length < 2) points.push(pt(a.pos));
   const leg = m.legs[0]!;
-  return { points, speed: Math.round(leg.speed * 10) / 10, arrivalTick: whole ? m.arrivalTick : ctx.state.tick + Math.max(1, Math.ceil(((leg.km - m.progressKm) / leg.speed) * 30)) };
+  return { points, speed: Math.round(leg.speed * 10) / 10, ...(speeds.length === points.length - 1 ? { speeds } : {}), arrivalTick: whole ? m.arrivalTick : ctx.state.tick + Math.max(1, Math.ceil(((leg.km - m.progressKm) / leg.speed) * 30)) };
 }
 function viewOf(ctx: Ctx, a: ArmyX, level: 1 | 2, own: boolean): ArmyView {
   const full = level === 2, fighting = a.battleId !== null || ctx.state.tick - (a.hitTick ?? -999) < 30;
@@ -87,7 +89,7 @@ function viewOf(ctx: Ctx, a: ArmyX, level: 1 | 2, own: boolean): ArmyView {
     units: full ? a.units : [], leadUnit: full ? leadUnit(a) : null, size: full ? unitCount(a) : 0, hp: full ? Math.round(condition(a) * 100) / 100 : 1,
     pos: pt(a.pos), heading: Math.round(a.heading), provinceId: a.provinceId, embarked: a.embarked, airborne: a.airborne,
     stance: own ? a.stance : 'fire_at_will', order: own ? a.order : { kind: a.movement ? 'move' : 'idle' }, inBattle: fighting,
-    range: full ? maxRange(a) : 0, autonomy: full && a.domain === 'air' ? airAutonomy(a) : 0, seenTick: ctx.state.tick, route: own ? a.route : null, air: own ? a.air : null, rangeLeftKm: 0, sight: 0, radar: 0, base: own ? a.base : null, motion: motionOf(ctx, a, own),
+    range: full ? maxRange(a) : 0, autonomy: full && a.domain === 'air' ? airAutonomy(a) : 0, seenTick: ctx.state.tick, route: own ? a.route : null, air: own ? a.air : null, rangeLeftKm: own && a.domain === 'air' ? rangeLeftKm(ctx, a) : 0, sight: 0, radar: 0, base: own ? a.base : null, motion: motionOf(ctx, a, own),
   };
 }
 

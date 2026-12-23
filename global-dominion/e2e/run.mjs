@@ -97,8 +97,7 @@ async function desktop() {
   await t('speed-8').click();
   check('il tempo scorre', await until((s) => s.tick > 60));
   check('l’armata si muove', await until((s, a) => !s.armies[a.id] || Math.hypot(s.armies[a.id].pos[0] - a.p[0], s.armies[a.id].pos[1] - a.p[1]) > 0.05, { id: army, p: before }));
-  await until((s) => Object.values(s.armies).some((a) => a.owner !== s.playerNationId && a.intel !== 'stale'), null, 40000);
-  await fog(g, 'guerra', 1);
+  await fog(g, 'guerra');
   check('combattimento o conquista', await until((s) => s.battles.length > 0 || s.events.some((e) => ['battleStarted', 'provinceCaptured', 'battleEnded'].includes(e.type)), null, 60000), await state((s) => s.events.slice(-3).map((e) => e.title).join(' · ')));
   check('produzione completata', await until((s) => s.events.some((e) => e.type === 'unitProduced'), null, 60000));
   await page.screenshot({ path: `${out}desktop-battaglia.png` });
@@ -176,11 +175,17 @@ async function mappa() {
   check('ritorno alla modalità politica identica', diff(await pixel(g, at[1]), before[1]) < 6);
   check('mappa: console pulita', g.errors.length === 0, g.errors.slice(0, 3).join(' | '));
 }
-/** Tutto ciò che si vede sta entro i sensori, oppure è dichiarato non aggiornato. */
+/** Chi è riconosciuto sta entro la vista; chi è solo un contatto sta entro la vista o un radar. */
 async function fog(g, when, expected = 0) {
-  const seen = await g.state((s) => ({ f: Object.values(s.armies).filter((a) => a.owner !== s.playerNationId && a.intel !== 'stale').map((a) => a.pos), stale: Object.values(s.armies).filter((a) => a.intel === 'stale').length, v: s.vision }));
-  const loose = seen.f.filter((p) => !seen.v.some((c) => km([c[0], c[1]], p) <= c[2] + 15));
-  check(`nebbia (${when}): unità altrui visibili solo entro i sensori`, loose.length === 0 && seen.f.length >= expected, `${seen.f.length} viste, ${loose.length} senza copertura, ${seen.stale} avvistamenti non aggiornati`);
+  const seen = await g.state((s) => {
+    const all = Object.values(s.armies), me = s.playerNationId;
+    const radar = all.filter((a) => a.owner === me && a.radar > 0).map((a) => [...a.pos, a.radar]);
+    for (const c of s.world.cities) if (s.provinces[c.provinceId].owner === me) { const b = s.cities[c.id].buildings; radar.push([...c.pos, Math.max(b.air_base ? 160 + 40 * b.air_base : 0, b.naval_base ? 80 + 20 * b.naval_base : 0)]); }
+    return { f: all.filter((a) => a.owner !== me && a.intel !== 'stale').map((a) => ({ p: a.pos, full: a.intel === 'full' })), stale: all.filter((a) => a.intel === 'stale').length, v: s.vision, radar };
+  });
+  const within = (list, p, slack) => list.some((c) => km([c[0], c[1]], p) <= c[2] + slack);
+  const loose = seen.f.filter((a) => !within(seen.v, a.p, 15) && (a.full || !within(seen.radar, a.p, 15)));
+  check(`nebbia (${when}): unità altrui visibili solo entro vista e radar`, loose.length === 0 && seen.f.length >= expected, `${seen.f.length} viste, ${loose.length} senza copertura, ${seen.stale} avvistamenti non aggiornati`);
 }
 /** Movimento libero, rotte a tappe, nebbia di guerra. */
 async function mobilita() {
@@ -221,6 +226,28 @@ async function mobilita() {
   await t('speed-0').click();
   await fog(g, 'pace');
   check('mobilità: console pulita', g.errors.length === 0, g.errors.slice(0, 3).join(' | '));
+}
+/** Ricognizione: l'avvistamento nasce dai sensori e, finita la missione, resta come ultima posizione nota. */
+async function ricognizione() {
+  const g = await open('ricognizione', { width: 1280, height: 720 }), { page, state, until } = g;
+  check('ricognizione: nuova partita', await newGame(g, 'ital', 'ITA'));
+  const near = (s) => Object.values(s.armies).filter((a) => a.owner !== 'ITA' && Math.hypot(a.pos[0] - 16.37, a.pos[1] - 48.2) < 1.2);
+  check('prima del volo Vienna non è osservata', (await state(near)).length === 0);
+  const id = await state((s) => Object.values(s.armies).find((a) => a.owner === 'ITA' && a.domain === 'air' && ['fighter', 'multirole'].includes(a.leadUnit)).id);
+  const war = await page.evaluate(() => window.__gd.getState().command({ type: 'declareWar', target: 'AUT' }));
+  const go = await page.evaluate((i) => window.__gd.getState().command({ type: 'patrol', armyIds: [i], pos: [16.0, 47.9], radiusKm: 50 }), id);
+  await page.evaluate(() => { const s = window.__gd.getState(); s.selectArmies([]); s.setSpeed(4); });
+  await view(g, [15, 47.2], 6);
+  check('volo di ricognizione su Vienna', war.ok && go.ok, JSON.stringify([war, go]));
+  check('in volo i sensori rivelano le unità austriache', await until((s) => Object.values(s.armies).some((a) => a.owner === 'AUT' && a.intel !== 'stale'), null, 60000));
+  await page.evaluate(() => window.__gd.getState().setSpeed(0)); await page.waitForTimeout(600);
+  await page.screenshot({ path: `${out}ricognizione-1.png` });
+  await fog(g, 'ricognizione', 1);
+  await page.evaluate((i) => { const s = window.__gd.getState(); s.command({ type: 'returnToBase', armyIds: [i] }); s.setSpeed(8); }, id);
+  check('usciti dal raggio restano solo come ultimo avvistamento', await until((s) => { const a = Object.values(s.armies).filter((x) => x.owner === 'AUT' && Math.hypot(x.pos[0] - 16.37, x.pos[1] - 48.2) < 1.2); return a.length > 0 && a.every((x) => x.intel === 'stale' && x.seenTick < s.tick); }, null, 60000));
+  await page.evaluate(() => window.__gd.getState().setSpeed(0)); await page.waitForTimeout(600);
+  await page.screenshot({ path: `${out}ricognizione-2.png` });
+  check('ricognizione: console pulita', g.errors.length === 0, g.errors.slice(0, 3).join(' | '));
 }
 /** Volo: preparazione, crociera plausibile, rientro e rifornimento. */
 async function volo() {
@@ -266,7 +293,7 @@ async function phone(name, viewport, iso, search) {
   check(`${name}: console pulita`, g.errors.length === 0, g.errors.slice(0, 3).join(' | '));
 }
 
-const jobs = { desktop, mappa, mobilita, volo, telefono: () => phone('telefono', { width: 390, height: 844 }, 'JPN', 'giap'), piccolo: () => phone('piccolo', { width: 360, height: 740 }, 'BRA', 'bras'), orizzontale: () => phone('orizzontale', { width: 844, height: 390 }, 'EGY', 'egi') };
+const jobs = { desktop, mappa, mobilita, volo, ricognizione, telefono: () => phone('telefono', { width: 390, height: 844 }, 'JPN', 'giap'), piccolo: () => phone('piccolo', { width: 360, height: 740 }, 'BRA', 'bras'), orizzontale: () => phone('orizzontale', { width: 844, height: 390 }, 'EGY', 'egi') };
 const only = process.argv.slice(2);
 await Promise.all(Object.entries(jobs).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch((e) => check(`${k}: completato`, false, process.env.TRACE ? e.stack : e.message.split('\n')[0]))));
 await browser.close(); site.close();

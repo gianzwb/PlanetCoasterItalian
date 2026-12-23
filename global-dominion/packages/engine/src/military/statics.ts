@@ -1,5 +1,5 @@
 // Indici statici derivati dai dati del mondo: ricalcolabili in ogni momento, mai salvati.
-import { bearing, haversineKm, lerpLngLat, type LngLat, type NavEdge, type ProvinceStatic } from '@gd/shared';
+import { bearing, cellKind, gridCol, gridRow, haversineKm, isLandCell, lerpLngLat, type CityStatic, type LngLat, type NavEdge, type NavNode, type ProvinceStatic } from '@gd/shared';
 import { PointGrid } from './grid.ts';
 import type { WorldIndex } from '../core/worldIndex.ts';
 
@@ -18,10 +18,13 @@ export interface Statics {
   provAdj: Int32Array[]; // confinanti (indici)
   nationIds: string[];
   nationIdx: Map<string, number>;
-  /** Raggio di avvistamento passivo di ogni provincia. */
-  provSight: Float64Array;
   provGrid: PointGrid<{ pos: LngLat; i: number }>;
   cum: (Float64Array | undefined)[];
+  nodeGrid: PointGrid<NavNode>;
+  /** Nodi terrestri e marini per cella della griglia di navigazione. */
+  landCells: Map<number, number[]>; seaCells: Map<number, number[]>;
+  /** Città di ogni provincia (indice) e raggio urbano. */
+  provCities: CityStatic[][];
 }
 const cache = new WeakMap<WorldIndex, Statics>();
 
@@ -35,8 +38,7 @@ export function statics(world: WorldIndex): Statics {
     adjStart: new Int32Array(n + 1), adjEdge: new Int32Array(edges.length * 2), adjNode: new Int32Array(edges.length * 2),
     provs, provIdx, provAdj: provs.map((p) => Int32Array.from(p.adjacent.map((id) => provIdx.get(id) ?? -1).filter((i) => i >= 0))),
     nationIds: world.data.nations.map((x) => x.id), nationIdx: new Map(world.data.nations.map((x, i) => [x.id, i])),
-    provSight: Float64Array.from(provs, (p) => Math.min(320, Math.max(90, Math.sqrt(Math.max(1, p.area) / Math.PI) * 1.6))),
-    provGrid: new PointGrid(), cum: new Array(edges.length),
+    provGrid: new PointGrid(), cum: new Array(edges.length), nodeGrid: new PointGrid(), landCells: new Map(), seaCells: new Map(), provCities: provs.map((p) => p.cityIds.map((c) => world.city(c))),
   };
   for (let i = 0; i < n; i++) {
     const nd = nodes[i]!, la = nd.pos[1] * RAD, lo = nd.pos[0] * RAD, c = Math.cos(la);
@@ -51,6 +53,19 @@ export function statics(world: WorldIndex): Statics {
     for (const e of world.adjacency[i]!) { s.adjEdge[k] = e.id; s.adjNode[k++] = e.a === i ? e.b : e.a; }
   }
   s.adjStart[n] = k;
+  s.nodeGrid.build(nodes);
+  const g = world.data.grid;
+  if (g) for (const nd of nodes) {
+    if (nd.kind === 'port') continue;
+    const land = nd.kind === 'land', r = gridRow(g, nd.pos[1]), c = gridCol(g, nd.pos[0]), map = land ? s.landCells : s.seaCells;
+    let best = -1, bd = Infinity; // coste e isolette: la cella giusta può essere quella accanto
+    for (let k2 = 0; k2 <= 6 && best < 0; k2++) for (let dr = -k2; dr <= k2; dr++) for (let dc = -k2; dc <= k2; dc++) {
+      if (Math.max(Math.abs(dr), Math.abs(dc)) !== k2 || r + dr < 0 || r + dr >= g.height) continue;
+      const cell = (r + dr) * g.width + ((c + dc + g.width) % g.width), x = g.cells[cell]!, d = dr * dr + dc * dc;
+      if ((land ? isLandCell(x) : cellKind(x) === 0) && d < bd) { bd = d; best = cell; }
+    }
+    if (best >= 0) { const l = map.get(best); if (l) l.push(nd.id); else map.set(best, [nd.id]); }
+  }
   cache.set(world, s);
   return s;
 }

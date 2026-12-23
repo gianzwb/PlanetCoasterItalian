@@ -14,4 +14,22 @@ Secondo ciclo di sviluppo. Si **estende** il gioco esistente: niente riscritture
 - Versione dei salvataggi: `SCHEMA = 2`.
 
 ## Verifica finale (15 punti)
-1 coste senza sbordi · 2 confini provinciali precisi · 3 province distinte dalle città · 4 città selezionabili a zoom intermedio · 5 province senza città · 6 modalità politica · 7 modalità strategica · 8 truppe su coordinate intermedie · 9 rotte a più tappe · 10 seguite da sole · 11 percorsi secondo il terreno · 12 velocità aeree plausibili · 13 rientro e rifornimento · 14 nemici visibili solo se rilevati · 15 animazioni.
+`npm run build && npm run e2e` gioca nel browser gli scenari qui indicati (due alla volta: ogni finestra con rendering software costa oltre un gigabyte).
+
+| # | Punto | Prova |
+|---|---|---|
+| 1 | Coste senza sbordi | test di `tools/world`, ispezione ravvicinata (vedi `docs/MAP.md`) |
+| 2 | Confini provinciali precisi | test di `tools/world` sulla topologia condivisa |
+| 3 | Province distinte dalle città | e2e `mappa`: 2.622 province, 2.235 città, pannelli distinti |
+| 4 | Città selezionabili a zoom intermedio | e2e `mappa`: clic a 11 px dal centro, zoom 5,2 |
+| 5 | Province senza città | 1.138 rurali (43%) |
+| 6 | Modalità politica | e2e `mappa`: identica dopo il ritorno |
+| 7 | Modalità strategica | e2e `mappa`: colori cambiati e configurabili, proprietari invariati |
+| 8 | Truppe su coordinate intermedie | e2e `mobilita`: arrivo sul punto ordinato |
+| 9 | Rotte a più tappe | e2e `mobilita`: creazione, trascinamento, salvataggio |
+| 10 | Rotte seguite da sole | e2e `mobilita`: tre tappe, pausa e ripresa |
+| 11 | Percorsi secondo il terreno | e2e `mobilita`: 16–64 km/h verso il Gran Sasso; fiumi solo ai ponti (test del motore) |
+| 12 | Velocità aeree plausibili | e2e `volo`: massima osservata 812 km/h per un caccia multiruolo |
+| 13 | Rientro e rifornimento | e2e `volo` |
+| 14 | Nemici visibili solo se rilevati | e2e `ricognizione`: Vienna vuota, avvistata in volo, poi «ultimo avvistamento» |
+| 15 | Animazioni | fotogrammi di decollo, virata, avvicinamento e atterraggio, guardati uno a uno |

@@ -3,8 +3,10 @@
 ## Funziona ed è stato provato
 | Area | Verifica |
 |---|---|
-| Mappa: 186 nazioni, 1.286 province, confini reali, 4 livelli di dettaglio, nebbia di guerra | test sui dati, ispezione visiva, e2e |
-| Movimento su strade, imbarco nei porti, rotte navali e canali, voli entro l'autonomia | test unitari, simulazioni di 45–60 giorni |
+| Mappa: 186 nazioni, 2.622 province (1.138 rurali), 2.235 città, confini reali, modalità politica e strategica | test sui dati, ispezione visiva, e2e |
+| Movimento verso qualunque coordinata raggiungibile, rotte a tappe, fiumi solo ai ponti, sbarchi | test unitari, e2e, 768 ordini casuali sul mondo reale |
+| Volo: decollo, crociera, pattuglia, rientro, rifornimento, trasferimenti | test unitari, e2e |
+| Nebbia di guerra: solo sensori, contatti radar, ultimi avvistamenti | test unitari, e2e |
 | Combattimento, artiglieria, raid, conquista, IA militare | test unitari, e2e (guerra Italia–Austria giocata dall'interfaccia) |
 | Economia, costruzioni, produzione, ricerca, borsa, morale, eventi, giornale | test unitari, e2e, simulazioni |
 | Diplomazia, trattati, coalizioni, paci negoziate, IA diplomatica | test unitari, simulazioni |
@@ -16,7 +18,9 @@
 ## Manca o non è stato verificato
 - **Multiplayer online**: il protocollo e le sessioni persistenti ci sono; mancano inviti, sala d'attesa e più giocatori nella stessa partita. L'interfaccia usa il motore locale.
 - **Fluidità su dispositivi reali**: provato solo con rendering software, senza GPU. Pizzico e trascinamento non provati su un telefono vero.
-- **Bilanciamento**: misurato con simulazioni, non con giocatori. Un giocatore passivo attaccato da una grande potenza viene sconfitto.
+- **Salvataggi precedenti**: quelli creati prima di città, rotte e carburante restano in elenco ma non si possono riaprire.
+- **Deviazioni lunghe**: attorno a grandi laghi e golfi il percorso a terra può essere molto più lungo della linea d'aria (caso peggiore noto fra province confinanti: 592 km per 195).
+- **Bilanciamento**: due simulazioni di 45 giorni sulla mappa attuale (12 nazioni eliminate in ciascuna, 67–70% delle guerre chiuse con un trattato, 2,5 ms per tick), non partite con giocatori. Un giocatore passivo attaccato da una grande potenza viene sconfitto.
 - **IA e nebbia di guerra**: l'IA valuta la forza terrestre nemica senza il limite della nebbia.
 - **Docker**: file scritti ma immagine mai costruita (nessun demone disponibile).
 - **Pipeline cartografica**: ogni passo è stato eseguito, ma mai tutta di seguito da cache vuota.

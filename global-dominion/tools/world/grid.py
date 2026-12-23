@@ -123,7 +123,7 @@ def _along(co, km):
     """Punto a `km` lungo la spezzata, con la stessa metrica di crossings."""
     s = 0
     for a, b in zip(co[:-1], co[1:]):
-        L = math.hypot((b[0] - a[0]) * math.cos(math.radians(a[1])), b[1] - a[1]) * KM
+        L = math.hypot((b[0] - a[0]) * math.cos(math.radians(a[1])), b[1] - a[1]) * NRES * KM
         if s + L >= km: t = (km - s) / L if L else 0; return Point(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
         s += L
     return Point(co[-1][:2])

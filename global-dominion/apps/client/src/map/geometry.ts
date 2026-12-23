@@ -65,6 +65,23 @@ export function decode(topo: Topology, idBase = 0): Geometry {
   return { topo, idBase, arcs, polygons, provinceFC, borderFC, glowFC };
 }
 
+/** GeoJSON compatto di export_geo.py: tipo, id + 1 (0 = nessuno), valori nell'ordine di `k`, coordinate intere a delta (anelli senza chiusura). */
+export interface Compact { q: number; k: string[]; f: [number, number, unknown[], unknown][] }
+export function unpack({ q, k, f }: Compact): GeoJSON.FeatureCollection {
+  const flat = (a: number[], ring: boolean): LngLat[] => {
+    let x = a[0]!, y = a[1]!; const out: LngLat[] = [[x / q, y / q]];
+    for (let i = 2; i < a.length; i += 2) out.push([(x += a[i]!) / q, (y += a[i + 1]!) / q]);
+    if (ring) out.push(out[0]!); return out;
+  };
+  return { type: 'FeatureCollection', features: f.map(([t, id, v, c]): GeoJSON.Feature => {
+    const lines = (l: unknown, ring: boolean) => (l as number[][]).map((r) => flat(r, ring));
+    const geometry: GeoJSON.Geometry = t === 0 ? { type: 'Point', coordinates: (c as number[]).map((n) => n / q) } : t === 1 ? { type: 'LineString', coordinates: flat(c as number[], false) }
+      : t === 2 ? { type: 'MultiLineString', coordinates: lines(c, false) } : t === 3 ? { type: 'Polygon', coordinates: lines(c, true) } : { type: 'MultiPolygon', coordinates: (c as unknown[]).map((p) => lines(p, true)) };
+    const properties: Record<string, unknown> = {}; v.forEach((n, i) => { if (n !== null) properties[k[i]!] = n; });
+    return { type: 'Feature', ...(id ? { id: id - 1 } : {}), properties, geometry };
+  }) };
+}
+
 /** Media mobile a estremi fissi: toglie il dente di sega e conserva l'andamento. */
 function soften(l: LngLat[]): LngLat[] {
   for (let k = 0; k < 3 && l.length > 2; k++) l = l.map((p, i) => (i === 0 || i === l.length - 1 ? p : [(l[i - 1]![0] + 2 * p[0] + l[i + 1]![0]) / 4, (l[i - 1]![1] + 2 * p[1] + l[i + 1]![1]) / 4]));

@@ -9,11 +9,11 @@ import { useGame, type GameStore } from '../game/store.ts';
 import { attachUnitLayer, type UnitLayer } from './units/index.ts';
 import { Fog } from './fog.ts';
 import { CityLocator, cityFC } from './cityLayer.ts';
-import { ProvinceLocator, decode, navRoads, outline, provinceLabelFC, smooth, type Geometry, type Topology } from './geometry.ts';
+import { ProvinceLocator, decode, navRoads, outline, provinceLabelFC, smooth, unpack, type Compact, type Geometry, type Topology } from './geometry.ts';
 import { addImages } from './images.ts';
 import { bindHighlight, detachCamera, emitMenuNationPick, mapApi, replayCamera } from './mapApi.ts';
 import { mix, strategicPaint } from './strategic.ts';
-import { BASE_LOOK, CLOSE_PROTOCOL, EMPTY, FOG_LAYER, TILE_PROTOCOL, GEO_EXT, WORLD_BASE, buildStyle } from './style.ts';
+import { BASE_LOOK, CLOSE_PROTOCOL, EMPTY, FOG_LAYER, TILE_PROTOCOL, WORLD_BASE, buildStyle } from './style.ts';
 import './map.css';
 
 setWorkerUrl(new URL(workerUrl, document.baseURI).href);
@@ -237,10 +237,9 @@ class MapController {
   }
 
   private async fill(source: string, file: string, times = 0): Promise<void> {
-    if (!times) { this.src(source).setData(`${WORLD_BASE}geo/${file}.${GEO_EXT}`); return; }
     try {
-      const fc = await json<GeoJSON.FeatureCollection>(`geo/${file}.${GEO_EXT}`); if (this.dead) return;
-      for (const f of fc.features) {
+      const fc = unpack(await json<Compact>(`geo/${file}.json`)); if (this.dead) return;
+      if (times) for (const f of fc.features) {
         const g = f.geometry;
         if (g.type === 'LineString') g.coordinates = smooth(g.coordinates as LngLat[], times); else if (g.type === 'MultiLineString') g.coordinates = g.coordinates.map((l) => smooth(l as LngLat[], times));
       }
@@ -307,7 +306,7 @@ class MapController {
     if (!changed && sig === this.warSig) return;
     this.warSig = sig;
     // in strategica molti vicini hanno la stessa tinta: l'alone più chiaro tiene leggibili i confini nazionali
-    const edge = (c: string) => (strategic ? mix(c, '#ffffff', .3) : c);
+    const light = new Map<string, string>(), edge = (c: string) => { if (!strategic) return c; let v = light.get(c); if (!v) light.set(c, v = mix(c, '#ffffff', .3)); return v; };
     g.topo.sides.forEach(([a, b], i) => {
       const l = this.owners[a]!, r = b < 0 ? null : this.owners[b]!, cl = edge(tint[a]!), cr = b < 0 ? '#000000' : edge(tint[b]!);
       const nation = r !== null && l !== r;
